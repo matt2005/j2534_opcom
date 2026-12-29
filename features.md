@@ -138,6 +138,16 @@ The simulator also has an ECU model for ISO 14229 programming services, fault an
 fleet. These are simulator features for testing the driver. They are not driver features, and the values in them are
 samples, not a vehicle's. See [simulator.md](docs/simulator.md).
 
+### Bench sender
+
+The cable can send numbered CAN frames to test another adapter's receive path. Any J2534 application that transmits
+numbered frames can do this. Point it at this driver with `OPCOM_DRIVER_CONFIG=<an opcom.ini with AllowTransmit=1>` and
+select the `OpCom` device. Use a bench bus only, never a vehicle.
+
+The cable takes each frame as a 17-byte write with a pause between bytes. At the default `ByteGapUs` (500) it sends
+about 100 frames a second, and about 230 at best with no gap. That is 2% to 5% of a 500 kbit/s bus, not a 30, 60 or 90%
+load. Transmit onto a real bus is untested on this cable.
+
 ## Verification
 
 - **Host tests** (`make test`): unit tests for framing, commands and the ISO 15765 state machines, and end-to-end tests

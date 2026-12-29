@@ -51,7 +51,7 @@ Conditions: one OP-COM USB V2 cable (serial withheld, firmware 1.99, identity `O
 
 ### WinUSB transport (bench)
 
-- **Binding:** the cable (`USB\VID_0403&PID_4F50\FTBJYCVL`) was bound to WinUSB with the test package in `packaging/winusb`,
+- **Binding:** the cable (`USB\VID_0403&PID_4F50\FTBJYCVL`) was bound to WinUSB with the test package in [`packaging/winusb`](https://github.com/matt2005/j2534_opcom/tree/main/packaging/winusb),
   installed from an elevated PowerShell. `DEVPKEY_Device_Service` read `WinUSB`, status `OK`. The cable is still bound to
   WinUSB: the D2XX baseline on the cable needs `uninstall-test.ps1` first, and that has not been run.
 - **Open, version, close (driver DLL, `WINUSB=1`, `Transport=winusb`):** `PassThruOpen` runs the init sequence; no CAN channel

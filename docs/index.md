@@ -18,8 +18,8 @@ built on the structure of the OpenDIAG J2534 driver.
 
 ## Try it without hardware
 
-The simulated adapter in `sim/opcom_sim.py` answers the adapter protocol and simulates one ECU on the bus. The test app
-in `tools/test_app.py` runs the same J2534 steps against it, or against a live cable.
+The simulated adapter in [`sim/opcom_sim.py`](https://github.com/matt2005/j2534_opcom/blob/main/sim/opcom_sim.py) answers the adapter protocol and simulates one ECU on the bus. The test app
+in [`tools/test_app.py`](https://github.com/matt2005/j2534_opcom/blob/main/tools/test_app.py) runs the same J2534 steps against it, or against a live cable.
 
 ```sh
 python3 sim/opcom_sim.py --port 23200                              # terminal 1: the simulated adapter
@@ -36,11 +36,11 @@ does that work. This driver cannot be, so it carries a host-side J2534 engine on
 
 | Layer | Source | Does |
 | --- | --- | --- |
-| 05.00 / 04.04 API | `driver/api.cpp`, `driver/exports.cpp`, `legacy/` | The exported J2534 functions. The 04.04 library loads the 05.00 one and translates. |
-| Engine | `driver/engine.cpp` | Channels, pass and block filters, receive queues, transmit with `TX_INDICATION`, periodic messages, `SET_CONFIG`/`GET_CONFIG`, select, wait wake-up. |
-| ISO 15765-2 | `driver/isotp.cpp` | Segmentation, flow control, block size, STmin, wait frames, timeouts, extended addressing, padding. |
-| Adapter protocol | `opcom/protocol.cpp`, `opcom/session.cpp` | Framing, command builders, reply matching, one reader thread, one command in flight. |
-| Platform | `platform/` | Serial port, TCP socket, threads, mutexes and files, for Windows and POSIX. |
+| 05.00 / 04.04 API | [`driver/api.cpp`](https://github.com/matt2005/j2534_opcom/blob/main/driver/api.cpp), [`driver/exports.cpp`](https://github.com/matt2005/j2534_opcom/blob/main/driver/exports.cpp), [`legacy/`](https://github.com/matt2005/j2534_opcom/tree/main/legacy) | The exported J2534 functions. The 04.04 library loads the 05.00 one and translates. |
+| Engine | [`driver/engine.cpp`](https://github.com/matt2005/j2534_opcom/blob/main/driver/engine.cpp) | Channels, pass and block filters, receive queues, transmit with `TX_INDICATION`, periodic messages, `SET_CONFIG`/`GET_CONFIG`, select, wait wake-up. |
+| ISO 15765-2 | [`driver/isotp.cpp`](https://github.com/matt2005/j2534_opcom/blob/main/driver/isotp.cpp) | Segmentation, flow control, block size, STmin, wait frames, timeouts, extended addressing, padding. |
+| Adapter protocol | [`opcom/protocol.cpp`](https://github.com/matt2005/j2534_opcom/blob/main/opcom/protocol.cpp), [`opcom/session.cpp`](https://github.com/matt2005/j2534_opcom/blob/main/opcom/session.cpp) | Framing, command builders, reply matching, one reader thread, one command in flight. |
+| Platform | [`platform/`](https://github.com/matt2005/j2534_opcom/tree/main/platform) | Serial port, TCP socket, threads, mutexes and files, for Windows and POSIX. |
 
 ### Supported
 
@@ -114,5 +114,5 @@ warranties of merchantability and fitness for a particular purpose, as set out i
 
 ## Licence
 
-GPL-3.0-only (see `LICENSE`). Code under `platform/`, `common/`,
-`legacy/`, `include/`, `tools/` and the Windows packaging started as copies from the OpenDIAG J2534 driver.
+GPL-3.0-only (see `LICENSE`). Code under [`platform/`](https://github.com/matt2005/j2534_opcom/tree/main/platform), [`common/`](https://github.com/matt2005/j2534_opcom/tree/main/common),
+[`legacy/`](https://github.com/matt2005/j2534_opcom/tree/main/legacy), [`include/`](https://github.com/matt2005/j2534_opcom/tree/main/include), [`tools/`](https://github.com/matt2005/j2534_opcom/tree/main/tools) and the Windows packaging started as copies from the OpenDIAG J2534 driver.

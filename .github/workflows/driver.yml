@@ -232,8 +232,8 @@ jobs:
         run: |
           shopt -s nullglob
           packages=(dist/opcom-j2534-driver-*.zip)
-          if (( ${#packages[@]} != 10 )); then
-            echo "Expected ten driver zips (5 default, 5 D2XX), found ${#packages[@]}" >&2
+          if (( ${#packages[@]} != 8 )); then
+            echo "Expected eight driver zips (2 Windows, 3 Linux, 3 Linux D2XX), found ${#packages[@]}" >&2
             exit 1
           fi
           verification_root=$(mktemp -d)

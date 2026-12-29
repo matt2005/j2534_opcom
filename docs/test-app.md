@@ -1,6 +1,6 @@
 # Test app
 
-`tools/test_app.py` is a J2534 application. It loads the driver the way a real application does, and runs one fixed
+[`tools/test_app.py`](https://github.com/matt2005/j2534_opcom/blob/main/tools/test_app.py) is a J2534 application. It loads the driver the way a real application does, and runs one fixed
 sequence of steps. The same steps run against the [simulated adapter](simulator.md) or against a live OP-COM cable.
 Only the transport changes.
 
@@ -35,7 +35,7 @@ python3 tools/test_app.py --native opcom64.dll --target live --port COM3 --liste
 ```
 
 `--port` is the COM port on Windows (`COM3`) or the serial device on Linux (`/dev/ttyUSB0`, or the path under
-`/dev/serial/by-id/`). The app writes its own `opcom.ini` for the run, so the installed configuration is not used.
+`/dev/serial/by-id/`). The app writes its own [`opcom.ini`](https://github.com/matt2005/j2534_opcom/blob/main/opcom.ini) for the run, so the installed configuration is not used.
 
 Before you run it, read [Bench bring-up](bring-up.md). Stages 1 to 3 settle the adapter-level items. The app adds no
 checks of its own beyond the steps below.
@@ -53,7 +53,7 @@ The app sends only two services, and neither writes anything:
 | `22` read data by identifier | `22 F1 90` | `62 F1 90` and the identification data |
 
 It never sets the programming voltage, never sends a write, session, reset or clear service, and never reaches the
-bootloader. Adding a service means editing `tools/test_app.py`: the app refuses any other service in code.
+bootloader. Adding a service means editing [`tools/test_app.py`](https://github.com/matt2005/j2534_opcom/blob/main/tools/test_app.py): the app refuses any other service in code.
 
 For a sustained, numbered frame source instead of two requests (testing another adapter's receive path), use a separate
 transmit tool. This app sends only the requests above.

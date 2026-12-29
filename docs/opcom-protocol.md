@@ -40,7 +40,7 @@ Example, command `74`: `01 00 74 75`. Reply `03 00 B4 75 00 2C`.
 - script (Misek, [Sources](#sources)): the same formula, with the length bytes included.
 - **C9, hardware (bench, OP-COM USB V2, firmware 1.99):** the length-inclusive form is right. The original
   OP-COM software sends `01 00 3E 3F` and the cable answers `03 00 7E 3F 00 C0`, both checksums covering the length bytes
-  (shim capture, `tools/capture`). The decompile reading (`00 00` length, payload-only checksum) is not what this cable speaks;
+  (shim capture, [`tools/capture`](https://github.com/matt2005/j2534_opcom/tree/main/tools/capture)). The decompile reading (`00 00` length, payload-only checksum) is not what this cable speaks;
   `ChecksumMode=payload` stays as a setting but has no hardware support.
 - **One byte per write (hardware, same cable):** the cable rejects a frame whose bytes arrive back to back. A frame sent as one
   write, or any burst, is answered `7F 7F 00` (or `7F 7F 7F` for payload-only framing), whatever the command. The original software
@@ -316,7 +316,7 @@ firmware 1.99):
 ## IOCTL audit (driver)
 
 Each 05.00 IOCTL ID, what the driver does with it on a CAN channel, and whether a test pins that. Code references are to
-`driver/api.cpp` (`PassThruIoctl` dispatch and `clearChannelIoctl`) and `driver/engine.cpp` (`Engine::clear`). "Refused"
+[`driver/api.cpp`](https://github.com/matt2005/j2534_opcom/blob/main/driver/api.cpp) (`PassThruIoctl` dispatch and `clearChannelIoctl`) and [`driver/engine.cpp`](https://github.com/matt2005/j2534_opcom/blob/main/driver/engine.cpp) (`Engine::clear`). "Refused"
 means the driver returns the error in the last column and does nothing else.
 
 | ID | Name | Behaviour | Error when refused | Test |
