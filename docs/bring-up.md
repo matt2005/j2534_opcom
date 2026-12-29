@@ -1,5 +1,9 @@
 # Bench bring-up
 
+!!! danger "Caution: real hardware"
+    These stages drive a real adapter. Stage 3 transmits onto a bench bus with a target module on a harness. Run a stage
+    only when you have authorised it. Nothing here transmits onto a vehicle.
+
 The driver was first run against a software peer and then against one cable (firmware 1.99, Windows x64, D2XX) on the bench and on a running vehicle, reads only. The stages below were the plan; the Results section records what the runs showed. These stages turn the unverified items in
 [opcom-protocol.md](opcom-protocol.md) into recorded results. Do them in order, record each outcome next to its item id
 in the research's open-items list, and stop at the first surprise.

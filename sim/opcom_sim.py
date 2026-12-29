@@ -7,7 +7,7 @@ Run it as a server, then point the driver at it with Transport=tcp and the same 
     python3 sim/opcom_sim.py --port 23200
 
 The wire rules follow docs/opcom-protocol.md, which comes from the FW 1.70 model and simulator in
-Zafirab_canbus. It has no timing, no CAN controller and no bus. Whatever the sources leave open (the
+a previous private project. It has no timing, no CAN controller and no bus. Whatever the sources leave open (the
 receive ID byte order, the 82 01 reply, the checksum framing) is a setting here, so a run states which
 assumption it makes. A pass shows the driver agrees with those documents. It does not show that an
 adapter, a cable or a vehicle behaves that way.

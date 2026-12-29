@@ -1,6 +1,6 @@
 # Supported features
 
-This describes what the driver does in v0.0.1 and how well each part is verified. It is a prerelease. Host tests
+This describes what the driver does in v0.0.1 and how well each part is verified. It is a prerelease, and it has been run against one OP-COM cable on the bench and on one running vehicle, reads only. Host tests
 and the simulator show that the driver follows the documented adapter protocol. They do not show that the adapter, the
 FTDI cable, bus timing or a vehicle behaves that way. See [bring-up.md](docs/bring-up.md) for the hardware record and
 [opcom-protocol.md](docs/opcom-protocol.md) for the protocol and its evidence.

@@ -141,7 +141,7 @@ std::vector<Bytes> initSequence() {
     return sequence;
 }
 
-// From the Zafirab logger's BUS_INIT (gm_logger/interfaces/opcom.py), which took them from the
+// From the research logger's BUS_INIT in a previous private project, which took them from the
 // original host driver. The 0x81 records are the least certain part: which record belongs to which
 // bus is item C2. MS-CAN has a second candidate, `81 06` (95.6 kbit/s label), which is not used.
 std::vector<Bytes> busSetup(Bus bus) {

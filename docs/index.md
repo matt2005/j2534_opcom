@@ -4,10 +4,17 @@ A J2534 host driver for the OP-COM USB cable (PIC18F458 behind an FTDI serial br
 **05.00** API and an adapter for the older **04.04** API, on Windows (x86 and x64) and Linux (x64, armhf, arm64). It is
 built on the structure of the OpenDIAG J2534 driver.
 
-!!! warning "Not tested on a real adapter or a vehicle"
-    The adapter's wire protocol comes from research: a decompiled PC application, firmware disassembly, a simulator and
-    a Python model. Several details are unverified. Each item and its evidence is in
-    [Adapter protocol](opcom-protocol.md). Run the [bench bring-up](bring-up.md) before pointing this at a car.
+!!! warning "Run on a real adapter and a vehicle, reads only"
+    One OP-COM USB cable (firmware 1.99) was run on the bench and on one running vehicle. The driver receives bus traffic
+    on HS-CAN, MS-CAN and single-wire CAN. Nothing has been transmitted onto a bus, bit timing is not proven, and other
+    cables, firmware and vehicles are untested. The adapter's wire protocol comes from research: a decompiled PC
+    application, firmware disassembly, a simulator and a Python model. Several details are unverified. Each item and its
+    evidence is in [Adapter protocol](opcom-protocol.md). The [bench bring-up](bring-up.md) has the results and the stages
+    still open.
+
+!!! warning "No warranty. Use at your own risk."
+    This software is provided as-is, and everything it does to a vehicle is your responsibility. See the GPL-3.0-only
+    licence (`LICENSE`, sections 15 and 16).
 
 ## Try it without hardware
 
@@ -54,6 +61,9 @@ blocks it.
 
 ### Transmit is off by default
 
+!!! danger "Caution: transmit"
+    `AllowTransmit=1` lets the driver send frames onto a bus. Transmit onto a bus is not tested on this cable. Use it on a
+    bench bus only, never on a vehicle.
 With `AllowTransmit=0` (the default) the driver only listens. Set `AllowTransmit=1` under `[opcom]` when you mean to send
 frames. The driver does not flash, erase, reset or clear anything on a vehicle.
 
@@ -70,10 +80,33 @@ sends about 100 frames a second at the default byte gap, so it cannot make a 30 
 | Simulator | Linux, in `make test` | Yes, against the sim |
 | Live adapter | Windows x64, one OP-COM USB V2 cable (firmware 1.99) | Bench and vehicle runs, reads only; see [Bench bring-up](bring-up.md). Nothing was transmitted onto a bus |
 
-**Hardware limit:** the adapter cannot be relied on to receive more than about 300 frames per second on HS-CAN; above that it damages its output and then stops answering until it is power cycled. Use `HwFilterIds` to keep the rate well under it ([protocol notes](opcom-protocol.md#hardware-limit-receive-rate-on-hs-can-about-300-frames-per-second)).
+!!! danger "Caution: receive rate"
+    The adapter cannot be relied on to receive more than about 300 frames per second on HS-CAN. Above that it damages its
+    output and then stops answering until it is power cycled. Use `HwFilterIds` to keep the rate well under it ([protocol
+    notes](opcom-protocol.md#hardware-limit-receive-rate-on-hs-can-about-300-frames-per-second)).
 
 Host tests show that the driver follows the documented adapter protocol. They do not show that an adapter, the FTDI
 cable, bus timing or a vehicle behaves that way.
+
+## Disclaimer
+
+This software is provided **as-is, without warranty of any kind**, express or implied, including but not limited to
+warranties of merchantability and fitness for a particular purpose, as set out in sections 15 and 16 of the
+[GNU General Public License](https://github.com/matt2005/j2534_opcom/blob/main/LICENSE). **You use it entirely at your own risk.**
+
+- **No liability.** In no event shall the authors or contributors be liable for any claim, damage, or other loss arising
+  from the use of this software, including a vehicle left unable to run, a bus or ECU disturbed, repair costs, lost data,
+  personal injury, or anything else, whether in contract, tort, or otherwise.
+- **You are responsible for what you send onto a bus.** Transmit is off by default (`AllowTransmit=0`). Transmit onto a
+  bus is not tested on this cable, so it is for a bench bus only, not a vehicle. Check the bus, the frames and the
+  addresses yourself.
+- **Only connect it to vehicles you own or are authorised to work on.** Reading or sending traffic on a vehicle you do
+  not have permission to access may be unlawful.
+- **Check your local law.** Diagnostic tools and the traffic they put on a vehicle's buses may be regulated in your
+  jurisdiction. This project takes no position on that. It is yours to establish.
+- **Safety.** The adapter can stop answering, and only unplugging it from USB and the vehicle recovers it (see the
+  [receive-rate limit](opcom-protocol.md#hardware-limit-receive-rate-on-hs-can-about-300-frames-per-second)). Work on a
+  stationary vehicle, and keep the cable clear of the driver's controls while it is connected.
 
 ## Licence
 

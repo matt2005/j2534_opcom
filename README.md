@@ -4,10 +4,24 @@ A J2534 host driver for the OP-COM USB cable (PIC18F458 behind an FTDI serial br
 SAE J2534-1 **05.00** API and an adapter for the older **04.04** API, on Windows (x86 and x64) and Linux (x64,
 armhf, arm64). It is built on the structure of the OpenDIAG J2534 driver (`opendiag-firmware/j2534_driver`).
 
-> **Status: not tested on a real adapter or a vehicle.** The adapter's wire protocol comes from research
-> (decompiled PC application, firmware disassembly, a simulator and a Python model), not from a bench. Several
-> details are unverified. See [docs/opcom-protocol.md](docs/opcom-protocol.md) for each item and its evidence,
-> and [docs/bring-up.md](docs/bring-up.md) for the bench checks to run before pointing this at a car.
+> **Status: run against a real adapter and a vehicle, reads only.** One OP-COM USB cable (firmware 1.99) was run on the
+> bench and on one running vehicle. The driver receives bus traffic on HS-CAN, MS-CAN and single-wire CAN. Nothing has
+> been transmitted onto a bus, bit timing is not proven, and other cables, firmware and vehicles are untested. The
+> adapter's wire protocol comes from research (decompiled PC application, firmware disassembly, a simulator and a Python
+> model). Several details are unverified. See [docs/opcom-protocol.md](docs/opcom-protocol.md) for each item and its
+> evidence, and [docs/bring-up.md](docs/bring-up.md) for the bench and vehicle results and the stages still open.
+
+> [!WARNING]
+> **No warranty. Use at your own risk.** This software is provided as-is, and everything it does to a vehicle is your
+> responsibility. See [Disclaimer](#disclaimer).
+
+> [!CAUTION]
+> **Transmit is off by default.** `AllowTransmit=1` lets the driver send frames onto a bus. Transmit onto a bus is not
+> tested on this cable. Use it on a bench bus only, never on a vehicle.
+
+> [!CAUTION]
+> **Receive rate can lock the adapter.** Above about 300 frames per second on HS-CAN the adapter can stop answering until
+> it is unplugged from USB and the vehicle. Set `HwFilterIds` to a few exact IDs whose rates add up to well under that.
 
 ## What it does
 
@@ -193,3 +207,23 @@ packaging/ install scripts, udev rule
 
 GPL-3.0-only (see `LICENSE`, copied from the OpenDIAG firmware repository). `platform/`, `common/`, `legacy/`, `include/`, `tools/` and the Windows packaging started as copies from
 `opendiag-firmware/j2534_driver` and were renamed. Fixes there that apply here need to be ported by hand.
+
+## Disclaimer
+
+This software is provided **as-is, without warranty of any kind**, express or implied, including but not limited to
+warranties of merchantability and fitness for a particular purpose, as set out in sections 15 and 16 of the
+[GNU General Public License](LICENSE). **You use it entirely at your own risk.**
+
+- **No liability.** In no event shall the authors or contributors be liable for any claim, damage, or other loss arising
+  from the use of this software, including a vehicle left unable to run, a bus or ECU disturbed, repair costs, lost data,
+  personal injury, or anything else, whether in contract, tort, or otherwise.
+- **You are responsible for what you send onto a bus.** Transmit is off by default (`AllowTransmit=0`). Transmit onto a
+  bus is not tested on this cable, so it is for a bench bus only, not a vehicle. Check the bus, the frames and the
+  addresses yourself.
+- **Only connect it to vehicles you own or are authorised to work on.** Reading or sending traffic on a vehicle you do
+  not have permission to access may be unlawful.
+- **Check your local law.** Diagnostic tools and the traffic they put on a vehicle's buses may be regulated in your
+  jurisdiction. This project takes no position on that. It is yours to establish.
+- **Safety.** The adapter can stop answering, and only unplugging it from USB and the vehicle recovers it (see the
+  receive-rate limit in [features.md](features.md)). Work on a stationary vehicle, and keep the cable clear of the
+  driver's controls while it is connected.

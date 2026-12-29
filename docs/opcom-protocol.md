@@ -1,6 +1,6 @@
 # OP-COM adapter protocol
 
-What this driver relies on, and how well each item is known. Most of it comes from the research in the Zafirab_canbus project (its protocol notes, open-items and protocol-gaps lists,
+What this driver relies on, and how well each item is known. Most of it comes from research done in a previous private project (its protocol notes, open-items and protocol-gaps lists,
 the research logger, and the FW 1.70 model, harness and simulator). A third-party script is cited where
 it agrees with or conflicts with that research; see [Sources](#sources).
 **No item here has been checked on a real adapter.** Evidence labels:
@@ -268,7 +268,7 @@ The driver never sends the bootloader protocol, and flashing the adapter is out 
 
 | Source | What it is | Used for | Limits |
 | --- | --- | --- | --- |
-| Zafirab_canbus research | The decompiled OP-COM 1.59 application, the FW 1.70 disassembly, the Python model and MPLAB simulator, and the research logger. | Most rows on this page. | Model and simulator, not hardware. Item ids are the research's open-item numbers. |
+| Research from a previous private project | The decompiled OP-COM 1.59 application, the FW 1.70 disassembly, the Python model and MPLAB simulator, and the research logger. | Most rows on this page. | Model and simulator, not hardware. Item ids are the research's open-item numbers. |
 | Misek script (`https://bugs.lwpm.eu/?getfile=70`) | A Python 3 script with the header `@author: Łukasz Misek`, served as `text/x-python`, about 6 kB. It frames the serial link and sends the CAN commands, and needs `pyserial` and `python-can`. The file name and the bug report it is attached to are not confirmed. | The init sequence, the HS, MS and LS bus setups, the filter sequence, `71` multi-read, the checksum formula, and the C1 byte order. It conflicts with the research on `7F 7F 7F`. | Not run and not tested on a cable. It has its own bugs (a thread handle set to `None`, no timeout on reads), so none of its code is used here. It has no licence that was found, so it is cited, not copied. |
 
 Two sources agreeing shows that both read the same bytes. It does not show that the adapter sends them. The bench
