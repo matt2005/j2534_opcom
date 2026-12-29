@@ -40,7 +40,12 @@ Settings loadSettings() {
     const std::string path = platform::configPath();
     Settings settings;
     settings.name = setting("device", "Name", "OpCom", path);
+    // WinUSB is the Windows default. Other platforms have no WinUSB and open the cable on a serial port.
+#ifdef _WIN32
+    settings.transport = setting("device", "Transport", "winusb", path);
+#else
     settings.transport = setting("device", "Transport", "com", path);
+#endif
     settings.host = setting("device", "Host", "127.0.0.1", path);
     settings.com = setting("device", "COM", "COM3", path);
     settings.d2xxSerial = setting("device", "D2xxSerial", "", path);
@@ -70,7 +75,7 @@ Settings loadSettings() {
     bool validTimeout = settings.replyTimeout >= 50 && settings.replyTimeout <= 10000;
     bool validPort = settings.port > 0 && settings.port <= 65535;
     bool validTransport = settings.transport == "tcp" || settings.transport == "com" ||
-                          settings.transport == "d2xx";
+                          settings.transport == "d2xx" || settings.transport == "winusb";
     if (!validName || !validTimeout || !validPort || !validTransport || !settings.baud) {
         throw std::runtime_error("invalid opcom.ini settings");
     }

@@ -58,20 +58,27 @@ if [[ ! $SOURCE_DATE_EPOCH =~ ^[0-9]+$ ]]; then
     exit 1
 fi
 
+# Every Windows package carries both transports: D2XX (ftd2xx.dll, loaded at run time) and WinUSB (winusb.dll and
+# setupapi.dll, loaded at run time). Transport in opcom.ini chooses the one the driver uses.
+d2xx=1
+winusb=1
+
 # The cross compiler prefix and build directory of each package. The 32-bit build tree is
 # build/win32 and the 64-bit one build/win64, so the two cannot overwrite each other.
 cross_compile() { [[ $1 == x64 ]] && echo x86_64-w64-mingw32- || echo i686-w64-mingw32-; }
 build_directory() { [[ $1 == x64 ]] && echo build/win64/$config || echo build/win32/$config; }
 # A debug package gets its own name so it cannot be mistaken for the release driver.
-package_name() { [[ $config == debug ]] && echo "opcom-j2534-driver-windows-$1-debug.zip" || echo "opcom-j2534-driver-windows-$1.zip"; }
+package_name() {
+    [[ $config == debug ]] && echo "opcom-j2534-driver-windows-$1-debug.zip" || echo "opcom-j2534-driver-windows-$1.zip"
+}
 
 build_package() {
-    make CONFIG="$config" CROSS_COMPILE="$(cross_compile "$1")" -j2 package
+    make CONFIG="$config" D2XX="$d2xx" WINUSB="$winusb" CROSS_COMPILE="$(cross_compile "$1")" -j2 package
 }
 
 # The packaging tools and the synthetic-PE compatibility tests run natively, before any package.
 python3 tests/test_wincompat.py
-make CONFIG="$config" -j2 test
+make CONFIG="$config" D2XX="$d2xx" -j2 test
 
 staged_archives=()
 trap 'rm -f -- "${staged_archives[@]}"' EXIT

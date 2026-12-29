@@ -87,6 +87,7 @@ Stream::Stream()
     : socket_(-1),
       serial_(-1),
       d2xx_(NULL),
+      cable_(NULL),
       winsock_(false) {
 }
 
@@ -103,7 +104,9 @@ void Stream::transfer(unsigned char *data, size_t size, uint32_t deadline, bool 
         } else if (serial_ != -1) {
             transferred = transferCom(data, size, timeout, writing);
         } else if (d2xx_) {
-            transferred = transferD2xx(data, size, timeout, writing);
+            transferred = d2xxTransfer(d2xx_, data, size, timeout, writing);
+        } else if (cable_) {
+            transferred = transferCable(data, size, timeout, writing);
         } else {
             throw std::runtime_error("transport is closed");
         }

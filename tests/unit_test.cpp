@@ -4,7 +4,9 @@
 #include "../driver/isotp.h"
 #include "../opcom/protocol.h"
 #include "../opcom/session.h"
+#include "../platform/ftdi_usb.h"
 #include "../platform/platform.h"
+#include "../tools/opcom_ini.h"
 #include <stdexcept>
 #include <stdio.h>
 #include <string.h>
@@ -709,7 +711,175 @@ static void testReceiveRate() {
     }
 }
 
+// A UsbDevice that records the requests and answers bulk-in from a script.
+class FakeUsb : public platform::UsbDevice {
+  public:
+    struct Request {
+        uint8_t request;
+        uint16_t value;
+        uint16_t index;
+    };
+    std::vector<Request> requests;
+    std::vector<Bytes> packets;
+    Bytes sent;
+    bool failIn;
+    bool failOut;
+    size_t next;
+
+    FakeUsb() : failIn(false), failOut(false), next(0) {}
+    void vendorOut(uint8_t request, uint16_t value, uint16_t index, uint32_t) override {
+        Request entry = {request, value, index};
+        requests.push_back(entry);
+    }
+    size_t bulkIn(unsigned char *data, size_t size, uint32_t) override {
+        if (failIn) {
+            throw std::runtime_error("unplugged");
+        }
+        if (next >= packets.size()) {
+            return 0;
+        }
+        const Bytes &packet = packets[next++];
+        size_t count = packet.size() < size ? packet.size() : size;
+        memcpy(data, packet.data(), count);
+        return count;
+    }
+    void bulkOut(const unsigned char *data, size_t size, uint32_t) override {
+        if (failOut) {
+            throw std::runtime_error("write failed");
+        }
+        sent.insert(sent.end(), data, data + size);
+    }
+};
+
+static bool isRequest(const FakeUsb::Request &entry, uint8_t request, uint16_t value, uint16_t index) {
+    return entry.request == request && entry.value == value && entry.index == index;
+}
+
+// The FT232R protocol over WinUSB's transfers: the setup sequence, the status bytes, and the writes.
+static void testFtdiCable() {
+    FakeUsb *usb = new FakeUsb();
+    platform::FtdiCable cable(usb, 500000, 2);
+    // Baud divisor 6 (3 MHz base for 500000), 8N1, no flow control, latency 2 ms, DTR and RTS, then both purges.
+    CHECK(usb->requests.size() == 8);
+    if (usb->requests.size() == 8) {
+        CHECK(isRequest(usb->requests[0], 0x03, 6, 0));
+        CHECK(isRequest(usb->requests[1], 0x04, 8, 0));
+        CHECK(isRequest(usb->requests[2], 0x02, 0, 0));
+        CHECK(isRequest(usb->requests[3], 0x09, 2, 0));
+        CHECK(isRequest(usb->requests[4], 0x01, 0x0101, 0));
+        CHECK(isRequest(usb->requests[5], 0x01, 0x0202, 0));
+        CHECK(isRequest(usb->requests[6], 0x00, 1, 0));
+        CHECK(isRequest(usb->requests[7], 0x00, 2, 0));
+    }
+
+    // Each bulk-in packet starts with two status bytes. A status-only packet is skipped; a packet with more
+    // payload than the caller asked for keeps the rest for the next read.
+    usb->packets.push_back(bytes("01 60 61 62"));
+    usb->packets.push_back(bytes("01 60"));
+    usb->packets.push_back(bytes("01 60 63 64 65"));
+    unsigned char buffer[16] = {};
+    CHECK(cable.read(buffer, sizeof(buffer), 100) == 2);
+    CHECK(memcmp(buffer, "ab", 2) == 0);
+    CHECK(cable.read(buffer, 1, 100) == 1);
+    CHECK(buffer[0] == 'c');
+    CHECK(cable.read(buffer, sizeof(buffer), 100) == 2);
+    CHECK(memcmp(buffer, "de", 2) == 0);
+    CHECK(cable.read(buffer, sizeof(buffer), 20) == 0);
+    CHECK(cable.alive());
+
+    // alive() makes no transfer: a packet waiting on the device is still there after it.
+    usb->packets.push_back(bytes("01 60 66"));
+    size_t consumed = usb->next;
+    CHECK(cable.alive());
+    CHECK(usb->next == consumed);
+    CHECK(cable.read(buffer, sizeof(buffer), 100) == 1);
+    CHECK(buffer[0] == 'f');
+
+    // close() clears DTR and RTS and purges both buffers. A second call adds nothing.
+    size_t beforeClose = usb->requests.size();
+    cable.close();
+    CHECK(usb->requests.size() == beforeClose + 4);
+    if (usb->requests.size() == beforeClose + 4) {
+        CHECK(isRequest(usb->requests[beforeClose], 0x01, 0x0100, 0));
+        CHECK(isRequest(usb->requests[beforeClose + 1], 0x01, 0x0200, 0));
+        CHECK(isRequest(usb->requests[beforeClose + 2], 0x00, 1, 0));
+        CHECK(isRequest(usb->requests[beforeClose + 3], 0x00, 2, 0));
+    }
+    cable.close();
+    CHECK(usb->requests.size() == beforeClose + 4);
+
+    // Writes go out in one transfer each, as the caller paces them.
+    const unsigned char out[3] = {'x', 'y', 'z'};
+    cable.write(out, sizeof(out), 100);
+    CHECK(usb->sent.size() == 3 && memcmp(&usb->sent[0], out, 3) == 0);
+    usb->failOut = true;
+    bool writeFailed = false;
+    try {
+        cable.write(out, 1, 100);
+    } catch (const std::runtime_error &) {
+        writeFailed = true;
+    }
+    CHECK(writeFailed);
+
+    // A cable that has failed sends nothing on close: the device no longer answers.
+    FakeUsb *dead = new FakeUsb();
+    platform::FtdiCable deadCable(dead, 500000, 2);
+    dead->failOut = true;
+    bool deadWrite = false;
+    try {
+        deadCable.write(out, 1, 100);
+    } catch (const std::runtime_error &) {
+        deadWrite = true;
+    }
+    CHECK(deadWrite);
+    size_t deadBefore = dead->requests.size();
+    deadCable.close();
+    CHECK(dead->requests.size() == deadBefore);
+
+    // A device that fails is not alive. The read that finds the failure marks it.
+    usb->failIn = true;
+    bool readFailed = false;
+    try {
+        cable.read(buffer, sizeof(buffer), 20);
+    } catch (const std::runtime_error &) {
+        readFailed = true;
+    }
+    CHECK(readFailed);
+    CHECK(!cable.alive());
+
+    // 460800 has no exact divisor from 3 MHz, so the setup is refused before any request.
+    bool refused = false;
+    try {
+        platform::FtdiCable bad(new FakeUsb(), 460800, 2);
+    } catch (const std::runtime_error &) {
+        refused = true;
+    }
+    CHECK(refused);
+}
+
+// The configuration tool reads and writes one key of opcom.ini and must leave the rest of the file alone.
+static void testIniText() {
+    const std::string text = "; comment\n[device]\nTransport=com\nCOM=COM4\r\n\n[opcom]\nAllowTransmit=0\n";
+    CHECK(iniValue(text, "device", "Transport", "x") == "com");
+    CHECK(iniValue(text, "device", "COM", "x") == "COM4");
+    CHECK(iniValue(text, "opcom", "Transport", "fallback") == "fallback");
+    CHECK(iniValue(text, "device", "Missing", "fallback") == "fallback");
+    CHECK(iniValue("[device]\nTransport=\n", "device", "Transport", "winusb") == "winusb");
+    CHECK(iniValue("[a]\nKey=1\n[device]\nKey=2\n", "device", "Key", "") == "2");
+
+    CHECK(setIniValue(text, "device", "Transport", "winusb") ==
+          "; comment\n[device]\nTransport=winusb\nCOM=COM4\r\n\n[opcom]\nAllowTransmit=0\n");
+    CHECK(setIniValue(text, "device", "D2xxSerial", "FT1") ==
+          "; comment\n[device]\nTransport=com\nCOM=COM4\r\nD2xxSerial=FT1\r\n\n[opcom]\nAllowTransmit=0\n");
+    CHECK(setIniValue("[opcom]\nAllowTransmit=0\n", "device", "Transport", "winusb") ==
+          "[opcom]\nAllowTransmit=0\n\n[device]\nTransport=winusb\n");
+    CHECK(setIniValue("", "device", "Transport", "winusb") == "[device]\nTransport=winusb\n");
+    CHECK(setIniValue("[device]\nName=x", "device", "Transport", "winusb") == "[device]\nName=x\nTransport=winusb");
+    CHECK(setIniValue("[a]\nKey=1\n[device]\n", "device", "Key", "2") == "[a]\nKey=1\n[device]\nKey=2\n");
+}
+
 int main() {
+    testIniText();
     testFraming();
     testReceiveRate();
     testSessionFailures();
@@ -723,6 +893,7 @@ int main() {
     testSeparationDecoding();
     testReceive();
     testExtendedAddressing();
+    testFtdiCable();
     printf("%d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;
 }

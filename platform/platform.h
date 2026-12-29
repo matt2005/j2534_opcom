@@ -90,6 +90,15 @@ void *findSymbol(Library library, const char *name);
 void closeLibrary(Library library);
 const char *nativeLibraryName();
 
+// FTDI D2XX, shared by Windows and Linux (platform/d2xx.cpp). Linux needs LINUX_D2XX=1 at build time.
+// loadD2xxLibrary is per platform and throws when the library is missing.
+Library loadD2xxLibrary();
+void *d2xxOpen(const std::string &serial, unsigned baud, unsigned latencyMs);
+void d2xxClose(void *handle);
+bool d2xxAlive(void *handle);
+size_t d2xxReadSome(void *handle, unsigned char *data, size_t max, uint32_t timeoutMs);
+uint32_t d2xxTransfer(void *handle, unsigned char *data, size_t size, uint32_t timeout, bool writing);
+
 // A plain, non-recursive lock.
 class Mutex {
     void *handle_;
@@ -158,15 +167,22 @@ class Lease {
     Lease &operator=(const Lease &) = delete;
 };
 
+class FtdiCable;
+// The WinUSB cable behind Transport=winusb (platform/ftdi_usb.cpp, platform/winusb.cpp). Opens the
+// cable's USB device and runs the FTDI setup. Throws when the cable is not there or WinUSB is not built in.
+FtdiCable *winusbOpen(const std::string &serial, unsigned baud, unsigned latencyMs);
+
 class Stream {
     intptr_t socket_;
     intptr_t serial_;
-    // FTDI D2XX handle (Windows only); null when closed.
+    // FTDI D2XX handle (Windows, or Linux built with LINUX_D2XX=1); null when closed.
     void *d2xx_;
+    // The WinUSB cable; null when closed.
+    FtdiCable *cable_;
     bool winsock_;
     uint32_t transferTcp(unsigned char *data, size_t size, uint32_t timeout, bool writing);
     uint32_t transferCom(unsigned char *data, size_t size, uint32_t timeout, bool writing);
-    uint32_t transferD2xx(unsigned char *data, size_t size, uint32_t timeout, bool writing);
+    uint32_t transferCable(unsigned char *data, size_t size, uint32_t timeout, bool writing);
     void transfer(unsigned char *data, size_t size, uint32_t deadline, bool writing);
 
   public:
@@ -175,9 +191,11 @@ class Stream {
     void openTcp(const std::string &host, unsigned port, uint32_t timeout);
     void openCom(const std::string &name, unsigned baud);
     // Opens the OP-COM cable through FTDI's D2XX library, for cables whose driver exposes no COM
-    // port. An empty serial picks the first unopened cable with USB ID 0403:4F50. Windows only.
-    // The FTDI latency timer is set to latencyMs (1 to 255) on every open.
+    // port. An empty serial picks the first unopened cable with USB ID 0403:4F50. Windows, and
+    // Linux built with LINUX_D2XX=1. The FTDI latency timer is set to latencyMs (1 to 255) on every open.
     void openD2xx(const std::string &serial, unsigned baud, unsigned latencyMs = D2XX_DEFAULT_LATENCY_MS);
+    // Opens the OP-COM cable over WinUSB (Transport=winusb). Same settings as openD2xx; no FTDI library needed.
+    void openWinUsb(const std::string &serial, unsigned baud, unsigned latencyMs);
     void close();
     bool alive();
     void write(const unsigned char *data, size_t size, uint32_t deadline);

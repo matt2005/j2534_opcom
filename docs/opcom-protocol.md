@@ -40,7 +40,7 @@ Example, command `74`: `01 00 74 75`. Reply `03 00 B4 75 00 2C`.
 - script (Misek, [Sources](#sources)): the same formula, with the length bytes included.
 - **C9, hardware (bench, OP-COM USB V2, firmware 1.99):** the length-inclusive form is right. The original
   OP-COM software sends `01 00 3E 3F` and the cable answers `03 00 7E 3F 00 C0`, both checksums covering the length bytes
-  (shim capture, `tools/capture`). The decompile reading (`00 00` length, payload-only checksum) is not what this cable speaks;
+  (shim capture, [`tools/capture`](https://github.com/matt2005/j2534_opcom/tree/main/tools/capture)). The decompile reading (`00 00` length, payload-only checksum) is not what this cable speaks;
   `ChecksumMode=payload` stays as a setting but has no hardware support.
 - **One byte per write (hardware, same cable):** the cable rejects a frame whose bytes arrive back to back. A frame sent as one
   write, or any burst, is answered `7F 7F 00` (or `7F 7F 7F` for payload-only framing), whatever the command. The original software
@@ -110,6 +110,27 @@ There is no state query. The adapter's mode cannot be read back, so the driver r
 `PassThruOpen` and re-sends the full bus setup on every `PassThruConnect`. The `AA` reply gives the firmware version
 (`EA 01 70`). The driver refuses a version below the configured floor. The third-party script (Misek) sends the same
 nine commands in the same order.
+
+### Close, the LED, and what is not known (bench, 2026-12-29)
+
+Bench, one OP-COM USB V2 cable, firmware 1.99, one Windows 10 x64 PC, the WinUSB driver unless a row says otherwise:
+
+- With the cable replugged and nothing running, the LED is off.
+- It comes on while a session has the cable open. Before the close change below, it stayed on after the session ended.
+  The next open then got no reply to its first command (`no reply from adapter`) until the cable was unplugged from USB
+  and replugged. This followed an open-only run and a connect-and-disconnect run.
+- The same nine init commands sent by `gm_logger` (`INIT_SEQUENCE`), and the D2XX driver, leave the LED off after the
+  session.
+- The WinUSB close did not release the cable's DTR and RTS lines, which the open asserts. `FtdiCable::close()` now clears
+  DTR and RTS and purges both buffers, once. After that change, three back-to-back open, version and close runs all
+  returned status 0, and the LED was off after them.
+- The working explanation is that the lines or the close path, not the init, leave the adapter active. It is not
+  confirmed: the protocol does not say what drives the LED, and the mode cannot be read back.
+- A disconnect sends `82 02` through `Engine::stopReceiving`, and so does a close while a CAN channel is still connected.
+  The reply is not checked, and the driver log that would show it was not written, so whether the module leaves receive mode is not known.
+
+Not known: what the LED signals (an open session, the CAN module, or power), which line drives it, and whether `82 02` is
+answered on disconnect.
 
 ## Bus setup
 
@@ -295,7 +316,7 @@ firmware 1.99):
 ## IOCTL audit (driver)
 
 Each 05.00 IOCTL ID, what the driver does with it on a CAN channel, and whether a test pins that. Code references are to
-`driver/api.cpp` (`PassThruIoctl` dispatch and `clearChannelIoctl`) and `driver/engine.cpp` (`Engine::clear`). "Refused"
+[`driver/api.cpp`](https://github.com/matt2005/j2534_opcom/blob/main/driver/api.cpp) (`PassThruIoctl` dispatch and `clearChannelIoctl`) and [`driver/engine.cpp`](https://github.com/matt2005/j2534_opcom/blob/main/driver/engine.cpp) (`Engine::clear`). "Refused"
 means the driver returns the error in the last column and does nothing else.
 
 | ID | Name | Behaviour | Error when refused | Test |

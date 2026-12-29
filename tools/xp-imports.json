@@ -3,6 +3,7 @@
   "scope": "Curated import allowlist for this driver and the Bookworm MSVCRT toolchain, not a complete XP export database. Review additions against XP documentation or a clean XP system; never regenerate the policy from build output.",
   "references": [
     "https://learn.microsoft.com/en-us/windows/win32/api/",
+    "https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-resetevent",
     "https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-getcommmodemstatus",
     "https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-getcommproperties",
     "https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-getcommtimeouts",
@@ -66,6 +67,7 @@
       "ReadFile",
       "ReadProcessMemory",
       "ReleaseSemaphore",
+      "ResetEvent",
       "SetCommState",
       "SetCommTimeouts",
       "SetLastError",

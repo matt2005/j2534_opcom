@@ -1,6 +1,6 @@
 # Try it without hardware
 
-`sim/opcom_sim.py` is a simulated OP-COM adapter. It speaks the adapter protocol over TCP, so the driver can run on a
+[`sim/opcom_sim.py`](https://github.com/matt2005/j2534_opcom/blob/main/sim/opcom_sim.py) is a simulated OP-COM adapter. It speaks the adapter protocol over TCP, so the driver can run on a
 PC with no cable, no vehicle and no FTDI driver. The driver connects to it with `Transport=tcp`, the same way the
 driver's own tests do.
 
@@ -21,7 +21,7 @@ The banner names the simulator, so nobody mistakes it for a cable. It listens on
 time. Each client gets a fresh adapter with the fleet of six control units on the simulated bus (`--ecus engine` gives the
 engine alone).
 
-Point the driver at it in `opcom.ini`:
+Point the driver at it in [`opcom.ini`](https://github.com/matt2005/j2534_opcom/blob/main/opcom.ini):
 
 ```ini
 [device]
@@ -99,7 +99,7 @@ states which assumption it makes. Match the driver's `ChecksumMode` and `RxIdByt
 The programming model's seed, key rule, block length and memory are sample values for the simulator. They are not any
 vehicle's, and a run against the simulator says nothing about a real control unit's security or programming.
 
-The ECU and bus are in `sim/opcom_sim.py` as `EcuStub` and `Adapter`, so a test can add nodes of its own. `EcuStub` takes
+The ECU and bus are in [`sim/opcom_sim.py`](https://github.com/matt2005/j2534_opcom/blob/main/sim/opcom_sim.py) as `EcuStub` and `Adapter`, so a test can add nodes of its own. `EcuStub` takes
 `dtcs` and `permanent` lists to give the simulated ECU stored, pending and permanent codes.
 
 **The fleet** (`FLEET`, `build_fleet`). Six control units, at the request addresses Caruspex uses, each answering on

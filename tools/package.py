@@ -19,6 +19,10 @@ PACKAGING = {
     "x86": ("README.txt", "install.cmd", "uninstall.cmd"),
     "x64": ("README-x64.txt", "install-x64.cmd", "uninstall-x64.cmd"),
 }
+# Every Windows package carries the WinUSB guide and the scripts that bind the cable to WinUSB, in a winusb folder
+# (the scripts find their build folder next to themselves, so the folder has to stay together).
+WINUSB_PACKAGING = ("winusb/README.txt", "winusb/opcom-winusb.inf", "winusb/make-catalog.ps1",
+                    "winusb/install-test.ps1", "winusb/uninstall-test.ps1")
 
 
 def main():
@@ -38,7 +42,7 @@ def main():
     # A release always ships the template, never a developer's local endpoint configuration.
     files["opcom.ini"] = (project / "opcom.ini").read_bytes()
     files["wincompat.json"] = (directory / "wincompat.json").read_bytes()
-    for name in PACKAGING[args.arch]:
+    for name in PACKAGING[args.arch] + WINUSB_PACKAGING:
         text = (project / "packaging" / name).read_text()
         files[name] = text.replace("\n", "\r\n").encode("ascii")
     for name in ("j2534.h", "j2534_0404.h", "j2534_types.h"):

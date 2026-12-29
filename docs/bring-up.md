@@ -49,6 +49,26 @@ Conditions: one OP-COM USB V2 cable (serial withheld, firmware 1.99, identity `O
 - **After a power-up:** the cable sends one unsolicited byte, and the first command can be lost. Every first open after a replug failed (four of four) before the driver asked again; with the retry it succeeded once on a real replug (the second `AB` went out 0.8 s after the first and was answered in 6 ms).
 - **Mode requests:** `82 02` gives `C2 02 00`, `82 01` gives `C2 01 00` (C7 settled), `82 03` gives `C2 03 00`.
 
+### WinUSB transport (bench)
+
+- **Binding:** the cable (`USB\VID_0403&PID_4F50\FTBJYCVL`) was bound to WinUSB with the test package in [`packaging/winusb`](https://github.com/matt2005/j2534_opcom/tree/main/packaging/winusb),
+  installed from an elevated PowerShell. `DEVPKEY_Device_Service` read `WinUSB`, status `OK`. The cable is still bound to
+  WinUSB: the D2XX baseline on the cable needs `uninstall-test.ps1` first, and that has not been run.
+- **Open, version, close (driver DLL, `WINUSB=1`, `Transport=winusb`):** `PassThruOpen` runs the init sequence; no CAN channel
+  is connected in these runs, and `AllowTransmit=0`. Before the close change, `opcom64.dll` (05.00) passed 30 of 30 and
+  `odc40464.dll` (04.04) passed 10 of 10, all with `PassThruReadVersion` reading `OP-COM 1.99`. An earlier build failed
+  3 of 20 with `PassThruReadVersion` status 8 after a good open. The cause was `FtdiCable::alive()` reading the IN pipe
+  from the API thread, a second reader sharing the session's OVERLAPPED; `alive()` makes no transfer now.
+- **Connect and disconnect (HS-CAN, 500000, pins 6 and 14):** passed on the DLL before the close change, every call status 0.
+  The `82 02` reply that the disconnect sends was not checked: the driver log that would show it was not written.
+- **LED:** after the open-only runs the LED stayed on and the next open went unanswered (`no reply from adapter`) until
+  a physical replug. The LED went off after the same runs on `gm_logger` and on the D2XX driver. `FtdiCable::close()`
+  now clears DTR and RTS and purges both buffers. After that change, three back-to-back opens passed (status 0,
+  `OP-COM 1.99`), the LED came on during the runs and was off afterwards. The DTR and RTS link is the working explanation,
+  not a confirmed one.
+- **Evidence:** bench, one cable, one PC, Windows 10 x64. Not run: a vehicle over WinUSB, transmit, and the installer on a
+  clean machine.
+
 ### FTDI latency timer (bench, D4)
 
 | Timer | Median command round trip | `PassThruOpen` median | `PassThruConnect` median |
@@ -97,6 +117,9 @@ A lock-up means no byte at all for any command, `AA` included, until the cable i
 - The cause of the lock-up; other cables and firmware versions; a soak longer than 150 s; the 32-bit DLL against the cable.
 - `3E` / `7E 3F 00` (meaning unknown), the single `AB` miss, and the one `7F 7F xx` report in the ignition run (cause unknown).
 - The adapter's mode cannot be read back, so the init sequence and bus setup are sent every time.
+- The LED: what it signals, which cable line drives it, and whether the `82 02` sent on disconnect is answered. The
+  close change is the working fix for the LED staying on; it is one cable on one PC. See
+  [opcom-protocol.md](opcom-protocol.md), Close, the LED, and what is not known.
 
 
 ## Before you start

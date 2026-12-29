@@ -26,20 +26,28 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 WORKDIR /project
 COPY . .
 
+# D2XX=1 builds the FTDI D2XX transport; PACKAGE_PREFIX names the packages. The D2XX packages use
+# opcom-j2534-d2xx, so they can be published next to the default ones.
 FROM base AS linux-x86_64
 ARG SOURCE_DATE_EPOCH
-RUN make -j2 BUILD_DIR=build/linux-x86_64/release test \
- && sh tools/package_unix.sh build/linux-x86_64/release /out opcom-j2534-linux-x86_64
+ARG D2XX=0
+ARG PACKAGE_PREFIX=opcom-j2534
+RUN make -j2 D2XX=$D2XX BUILD_DIR=build/linux-x86_64/release test \
+ && sh tools/package_unix.sh build/linux-x86_64/release /out ${PACKAGE_PREFIX}-linux-x86_64
 
 FROM base AS linux-armhf
 ARG SOURCE_DATE_EPOCH
-RUN make -j2 CROSS_COMPILE=arm-linux-gnueabihf- BUILD_DIR=build/linux-armhf/release all \
- && sh tools/package_unix.sh build/linux-armhf/release /out opcom-j2534-linux-armhf
+ARG D2XX=0
+ARG PACKAGE_PREFIX=opcom-j2534
+RUN make -j2 CROSS_COMPILE=arm-linux-gnueabihf- D2XX=$D2XX BUILD_DIR=build/linux-armhf/release all \
+ && sh tools/package_unix.sh build/linux-armhf/release /out ${PACKAGE_PREFIX}-linux-armhf
 
 FROM base AS linux-arm64
 ARG SOURCE_DATE_EPOCH
-RUN make -j2 CROSS_COMPILE=aarch64-linux-gnu- BUILD_DIR=build/linux-arm64/release all \
- && sh tools/package_unix.sh build/linux-arm64/release /out opcom-j2534-linux-arm64
+ARG D2XX=0
+ARG PACKAGE_PREFIX=opcom-j2534
+RUN make -j2 CROSS_COMPILE=aarch64-linux-gnu- D2XX=$D2XX BUILD_DIR=build/linux-arm64/release all \
+ && sh tools/package_unix.sh build/linux-arm64/release /out ${PACKAGE_PREFIX}-linux-arm64
 
 FROM scratch AS export
 COPY --from=linux-x86_64 /out/ /linux-x86_64/

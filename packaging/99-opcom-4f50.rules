@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# OpCom J2534 driver: optional udev rules that bind the OP-COM USB V2 cable (USB 0403:4F50) to the
+# kernel's ftdi_sio driver, so the cable appears as a serial port. The package ships this file only when
+# it is built with FTDI_SIO_4F50=1 (tools/package_unix.sh). Not verified on hardware: the binding and
+# the port are unconfirmed on the owner's cable.
+#
+# While ftdi_sio holds the cable, the D2XX transport cannot open it, so use one or the other.
+# Install as /etc/udev/rules.d/99-opcom-4f50.rules, then: udevadm control --reload && udevadm trigger
+
+# Load ftdi_sio and teach it the V2 cable's ID. The write does nothing when the ID is already known.
+ACTION=="add", SUBSYSTEM=="usb", ATTRS{idVendor}=="0403", ATTRS{idProduct}=="4f50", RUN+="/sbin/modprobe ftdi_sio", RUN+="/bin/sh -c 'echo 0403 4f50 > /sys/bus/usb-serial/drivers/ftdi_sio/new_id'"
+# The latency timer and port access, as 99-opcom.rules sets them for the stock FT232R.
+ACTION=="add", SUBSYSTEM=="usb-serial", DRIVER=="ftdi_sio", ATTRS{idVendor}=="0403", ATTRS{idProduct}=="4f50", ATTR{latency_timer}="1"
+SUBSYSTEM=="tty", ATTRS{idVendor}=="0403", ATTRS{idProduct}=="4f50", GROUP="dialout", MODE="0660"

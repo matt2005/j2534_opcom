@@ -29,8 +29,9 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      # Builds the 32-bit and 64-bit packages. The script builds each twice from a clean tree and
-      # fails if the two ZIPs differ. The Windows DLLs are checked statically, not run.
+      # Builds the 32-bit and 64-bit packages. Each carries both transports (D2XX and WinUSB); opcom.ini chooses
+      # one. The script builds each twice from a clean tree and fails if the two ZIPs differ. The Windows DLLs are
+      # checked statically, not run.
       - name: Test and build driver packages
         run: |
           mkdir -p build/docker
@@ -40,9 +41,9 @@ jobs:
         run: |
           verification_root=$(mktemp -d)
           trap 'rm -rf -- "$verification_root"' EXIT
-          for arch in x86 x64; do
-            verification_dir="$verification_root/$arch"
-            unzip "build/docker/opcom-j2534-driver-windows-$arch.zip" -d "$verification_dir"
+          for package in opcom-j2534-driver-windows-x86 opcom-j2534-driver-windows-x64; do
+            verification_dir="$verification_root/$package"
+            unzip "build/docker/$package.zip" -d "$verification_dir"
             (cd "$verification_dir" && sha256sum --check SHA256SUMS)
           done
 
@@ -82,6 +83,15 @@ jobs:
             --build-arg SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" \
             --output type=local,dest=build/dist/unix .
 
+      # The same build with the FTDI D2XX transport. Its packages are opcom-j2534-d2xx-linux-*.zip.
+      - name: Build and test D2XX in Docker
+        run: |
+          docker build -f Dockerfile.unix --target export \
+            --build-arg SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" \
+            --build-arg D2XX=1 \
+            --build-arg PACKAGE_PREFIX=opcom-j2534-d2xx \
+            --output type=local,dest=build/dist/unix-d2xx .
+
       # The export directories are named by the Docker target (x86_64); the release names use x64.
       - name: Collect each architecture ZIP
         run: |
@@ -89,6 +99,7 @@ jobs:
             name=${pair%%:*}
             arch=${pair##*:}
             cp "build/dist/unix/linux-$arch/opcom-j2534-linux-$arch.zip" "build/dist/opcom-j2534-driver-linux-$name.zip"
+            cp "build/dist/unix-d2xx/linux-$arch/opcom-j2534-d2xx-linux-$arch.zip" "build/dist/opcom-j2534-driver-d2xx-linux-$name.zip"
           done
 
       - name: Verify driver packages
@@ -96,9 +107,9 @@ jobs:
           shopt -s nullglob
           verification_root=$(mktemp -d)
           trap 'rm -rf -- "$verification_root"' EXIT
-          packages=(build/dist/opcom-j2534-driver-linux-*.zip)
-          if (( ${#packages[@]} != 3 )); then
-            echo "Expected three Linux driver zips, found ${#packages[@]}" >&2
+          packages=(build/dist/opcom-j2534-driver-linux-*.zip build/dist/opcom-j2534-driver-d2xx-linux-*.zip)
+          if (( ${#packages[@]} != 6 )); then
+            echo "Expected six Linux driver zips (3 default, 3 D2XX), found ${#packages[@]}" >&2
             exit 1
           fi
           for package in "${packages[@]}"; do
@@ -130,6 +141,33 @@ jobs:
         with:
           name: opcom-j2534-driver-linux-arm64.zip
           path: build/dist/opcom-j2534-driver-linux-arm64.zip
+          archive: false
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload x64 D2XX driver package
+        uses: actions/upload-artifact@v7
+        with:
+          name: opcom-j2534-driver-d2xx-linux-x64.zip
+          path: build/dist/opcom-j2534-driver-d2xx-linux-x64.zip
+          archive: false
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload armhf D2XX driver package
+        uses: actions/upload-artifact@v7
+        with:
+          name: opcom-j2534-driver-d2xx-linux-armhf.zip
+          path: build/dist/opcom-j2534-driver-d2xx-linux-armhf.zip
+          archive: false
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload arm64 D2XX driver package
+        uses: actions/upload-artifact@v7
+        with:
+          name: opcom-j2534-driver-d2xx-linux-arm64.zip
+          path: build/dist/opcom-j2534-driver-d2xx-linux-arm64.zip
           archive: false
           if-no-files-found: error
           retention-days: 30
@@ -194,8 +232,8 @@ jobs:
         run: |
           shopt -s nullglob
           packages=(dist/opcom-j2534-driver-*.zip)
-          if (( ${#packages[@]} != 5 )); then
-            echo "Expected five driver zips (2 Windows, 3 Linux), found ${#packages[@]}" >&2
+          if (( ${#packages[@]} != 8 )); then
+            echo "Expected eight driver zips (2 Windows, 3 Linux, 3 Linux D2XX), found ${#packages[@]}" >&2
             exit 1
           fi
           verification_root=$(mktemp -d)

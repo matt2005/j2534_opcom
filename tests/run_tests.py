@@ -965,13 +965,21 @@ class SettingsTests(NativeCase):
             self.tearDown()
             self.setUp()
 
-    def test_d2xx_transport_is_selected_and_unavailable_off_windows(self):
-        # Transport=d2xx is a valid setting; where the library does not exist the open fails with the reason.
-        if sys.platform == "win32":
-            self.skipTest("the D2XX transport exists on Windows")
+    def test_d2xx_transport_is_selected_and_refused_without_the_build_flag(self):
+        # Transport=d2xx is a valid setting. A build without D2XX=1 refuses it; a D2XX=1 build fails
+        # because FTDI's library is not installed on this host.
         status = self.open_with("Transport", "d2xx")
         self.assertEqual(status, ERR_DEVICE_NOT_CONNECTED)
-        self.assertIn("only available on Windows", self.last_error())
+        error = self.last_error()
+        self.assertTrue("not built into this driver" in error or "is not installed" in error, error)
+
+    def test_winusb_transport_is_selected_and_refused_off_windows_or_without_the_build_flag(self):
+        # Transport=winusb is a valid setting. This Linux host has no WinUSB, so it refuses the transport
+        # before any USB access; a Windows build without WINUSB=1 refuses it the same way.
+        status = self.open_with("Transport", "winusb")
+        self.assertEqual(status, ERR_DEVICE_NOT_CONNECTED)
+        error = self.last_error()
+        self.assertTrue("only available on Windows" in error or "not built into this driver" in error, error)
 
     def test_missing_config_file_is_reported(self):
         os.environ["OPCOM_DRIVER_CONFIG"] = os.path.join(self.tmp.name, "absent.ini")

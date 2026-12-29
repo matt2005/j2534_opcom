@@ -4,9 +4,6 @@ on:
   push:
     branches: [main]
     paths: ["docs/**", "mkdocs.yml", "sim/**", "tools/test_app.py", ".github/workflows/docs.yml"]
-  pull_request:
-    branches: [main]
-    paths: ["docs/**", "mkdocs.yml", "sim/**", "tools/test_app.py", ".github/workflows/docs.yml"]
   workflow_dispatch:
 
 permissions:
@@ -19,6 +16,8 @@ concurrency:
 jobs:
   build:
     name: Build docs site
+    # The site is built only from main, including a manual run started from another branch.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -34,7 +33,7 @@ jobs:
         # Zensical is pre-1.0, so a new minor version must not reach the published site untested.
         run: pip install "zensical~=0.1.1"
 
-      # --strict turns broken links and missing pages into failures, so a PR catches them.
+      # --strict turns broken links and missing pages into failures, so the deploy stops on them.
       # The site is written to site_dir from mkdocs.yml: build/github-site.
       - name: Build
         run: zensical build --strict
@@ -45,7 +44,7 @@ jobs:
 
   deploy:
     name: Deploy to GitHub Pages
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-24.04
     permissions:
