@@ -29,25 +29,19 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      # Builds the 32-bit and 64-bit packages. The script builds each twice from a clean tree and
-      # fails if the two ZIPs differ. The Windows DLLs are checked statically, not run.
+      # Builds the 32-bit and 64-bit packages. Each carries both transports (D2XX and WinUSB); opcom.ini chooses
+      # one. The script builds each twice from a clean tree and fails if the two ZIPs differ. The Windows DLLs are
+      # checked statically, not run.
       - name: Test and build driver packages
         run: |
           mkdir -p build/docker
           docker compose --progress plain run --rm --build -T opcom-driver
 
-      # The same build with the FTDI D2XX transport (OPCOM_D2XX=1). It runs in its own container and
-      # publishes its own packages, opcom-j2534-driver-d2xx-windows-*.zip.
-      - name: Test and build D2XX driver packages
-        run: |
-          OPCOM_D2XX=1 docker compose --progress plain run --rm --build -T opcom-driver
-
       - name: Verify driver packages
         run: |
           verification_root=$(mktemp -d)
           trap 'rm -rf -- "$verification_root"' EXIT
-          for package in opcom-j2534-driver-windows-x86 opcom-j2534-driver-windows-x64 \
-                         opcom-j2534-driver-d2xx-windows-x86 opcom-j2534-driver-d2xx-windows-x64; do
+          for package in opcom-j2534-driver-windows-x86 opcom-j2534-driver-windows-x64; do
             verification_dir="$verification_root/$package"
             unzip "build/docker/$package.zip" -d "$verification_dir"
             (cd "$verification_dir" && sha256sum --check SHA256SUMS)
@@ -67,24 +61,6 @@ jobs:
         with:
           name: opcom-j2534-driver-windows-x64.zip
           path: build/docker/opcom-j2534-driver-windows-x64.zip
-          archive: false
-          if-no-files-found: error
-          retention-days: 30
-
-      - name: Upload 32-bit D2XX driver package
-        uses: actions/upload-artifact@v7
-        with:
-          name: opcom-j2534-driver-d2xx-windows-x86.zip
-          path: build/docker/opcom-j2534-driver-d2xx-windows-x86.zip
-          archive: false
-          if-no-files-found: error
-          retention-days: 30
-
-      - name: Upload 64-bit D2XX driver package
-        uses: actions/upload-artifact@v7
-        with:
-          name: opcom-j2534-driver-d2xx-windows-x64.zip
-          path: build/docker/opcom-j2534-driver-d2xx-windows-x64.zip
           archive: false
           if-no-files-found: error
           retention-days: 30

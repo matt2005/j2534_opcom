@@ -140,7 +140,7 @@ objects = $(addprefix $(BUILD_DIR)/,$(patsubst %.c,%.o,$(patsubst %.cpp,%.o,$(1)
 # The 64-bit package registers a ConfigApplication, which opens opcom.ini in Notepad.
 ifeq ($(TARGET_OS)-$(WIN_BITS),win32-64)
 CONFIG_APP := $(BUILD_DIR)/opcom_config64.exe
-CONFIG_APP_OBJECTS := $(call objects,tools/opcom_config.cpp)
+CONFIG_APP_OBJECTS := $(call objects,tools/opcom_config.cpp tools/opcom_ini.cpp)
 PRODUCTS += $(CONFIG_APP)
 $(CONFIG_APP_OBJECTS): $(CONFIG_STAMP) Makefile | check-toolchain
 $(CONFIG_APP): $(CONFIG_APP_OBJECTS)
@@ -208,7 +208,7 @@ $(BUILD_DIR)/opcom.ini: $(INI_TEMPLATE)
 
 ifneq ($(TARGET_OS),win32)
 UNIT_TEST := $(BUILD_DIR)/tests/unit_test
-UNIT_OBJECTS := $(call objects,tests/unit_test.cpp $(ENGINE) common/api_trace.cpp $(PLATFORM_SOURCES))
+UNIT_OBJECTS := $(call objects,tests/unit_test.cpp tools/opcom_ini.cpp $(ENGINE) common/api_trace.cpp $(PLATFORM_SOURCES))
 $(UNIT_OBJECTS): $(CONFIG_STAMP) Makefile
 $(UNIT_TEST): $(UNIT_OBJECTS)
 	$(CXX) $(LDFLAGS) -o "$@" $^ $(LDLIBS)
@@ -246,7 +246,7 @@ test:
 check-wincompat: all $(BUILD_DIR)/tests/abi0404.o $(BUILD_DIR)/tests/abi0500.o
 	$(PYTHON) tools/check_wincompat.py --arch $(WIN_ARCH) "$(BUILD_DIR)"
 package: check-wincompat
-	$(PYTHON) tools/package.py --arch $(WIN_ARCH) $(if $(filter 1,$(WINUSB)),--winusb) "$(BUILD_DIR)"
+	$(PYTHON) tools/package.py --arch $(WIN_ARCH) "$(BUILD_DIR)"
 endif
 
 # tools/opcom_probe.cpp: a read-only adapter probe. Not part of `all` or the release packages.

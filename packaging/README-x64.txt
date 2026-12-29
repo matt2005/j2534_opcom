@@ -20,12 +20,11 @@ USB and from the car, then plugged back in. Keep the bus under 300 per second wi
 Install
 -------
 1. Plug in the cable. The OP-COM USB V2 (0403:4F50) shows no COM port with the stock FTDI
-   driver. Transport=d2xx works only in the opcom-j2534-driver-d2xx-windows-x64 package, which is
-   built with D2XX=1; this default package refuses it. That package needs FTDI's D2XX library
-   (ftd2xx.dll, from FTDI's driver package, must be installed). The driver sets the FTDI latency timer
-   itself on every open (D2xxLatencyMs, default 2 ms). If your cable shows a COM port, Transport=com
-   and COM=<port> work with this package.
-   Install one Windows package or the other, not both: they contain the same DLL names.
+   driver. This package carries both transports, and Transport in opcom.ini picks one. The
+   default, Transport=winusb, needs the cable bound to WinUSB: follow winusb\README.txt in this
+   package. Transport=d2xx needs FTDI's D2XX library (ftd2xx.dll, from FTDI's driver package,
+   must be installed); the driver sets the FTDI latency timer itself on every open (D2xxLatencyMs,
+   default 2 ms). Transport=com with COM=<port> needs the cable to show a COM port.
 2. Run install-x64.cmd from an administrator command prompt. It copies the files to C:\OpCom,
    registers both libraries, and creates opcom.ini in %ProgramData%\OpCom if there is none.
    The protocol flags (CAN and ISO15765 on, the others off) are written to both the 04.04 and the 05.00

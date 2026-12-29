@@ -75,28 +75,26 @@ application's own checks. Nothing in this driver flashes, erases, resets or clea
 Packages: `opcom-j2534-driver-windows-x86.zip`, `opcom-j2534-driver-windows-x64.zip`,
 `opcom-j2534-driver-linux-x64.zip`, `-armhf.zip`, `-arm64.zip` (see the CI artifacts or a release).
 
-- Windows: run `install.cmd` (or `install-x64.cmd`) from an administrator prompt, then edit
-  `%ProgramData%\OpCom\opcom.ini`. The two packages can be installed together. Set the FTDI port's latency timer to
+- Windows: run `install.cmd` (32-bit applications) or `install-x64.cmd` (64-bit) from an administrator prompt, then check
+  `%ProgramData%\OpCom\opcom.ini`. Each package holds one driver with both transports; `Transport` in `opcom.ini` picks
+  the one the driver uses. The default is `winusb`, the cable's WinUSB driver (set up as described below). `d2xx` uses
+  FTDI's library and `com` uses a serial port. `opcom_config64.exe` in the x64 package sets the transport, the COM port
+  and the cable serial, and changes only those settings; the 32-bit package has no config tool, so edit the file. Set the FTDI port's latency timer to
   1 or 2 ms in Device Manager (the default is 16 ms; at 16 ms every adapter command takes about 16 ms, three times as long as at 1 or 2 ms, bench). If Device Manager shows no COM port for the cable, Windows has no
   driver for its USB ID. The OP-COM USB V2 seen during bring-up reports `0403:4F50`, which the stock FTDI driver does not
   bind. Install the cable's own driver, or add the ID with FTDI's CDM tool, then replug the cable. If the driver is
   installed but still creates no COM port (the cable's driver can leave "Load VCP" off), set `Transport=d2xx` in
-  `opcom.ini` instead. That needs the `opcom-j2534-driver-d2xx-windows-*.zip` package (built with `D2XX=1`); the
-  default package refuses `Transport=d2xx`. Install one Windows package only: the default, D2XX and WinUSB packages all contain the same
-  DLL names. The driver then opens the cable through `ftd2xx.dll` from the system folder, so no port is
+  `opcom.ini` instead. The driver then opens the cable through `ftd2xx.dll` from the system folder, so no port is
   needed; set `D2xxSerial=` to the cable's serial number when more than one is attached. The latency timer is set to
   2 ms by the driver on this path (`D2xxLatencyMs` under `[opcom]`, 1 to 255). The d2xx transport was run on the cable on the bench and on a running vehicle, reads only (the x64
   package; see docs/bring-up.md); transmit onto a bus is not tested.
-- Windows, WinUSB (optional, not in the release workflow): use this only when the FTDI driver is not wanted for the cable.
-  Build with `OPCOM_WINUSB=1` (`docker compose run`, see `tools/docker_build.sh`), which gives
-  `opcom-j2534-driver-winusb-windows-x86.zip` and `-x64.zip`, and install that package as above. The zip also holds the
-  install guide and test scripts in its `winusb` folder (`winusb\README.txt`), which are the steps to follow on a
-  machine. From the repo, the same scripts are in `packaging/winusb`. Then, from an elevated PowerShell in that folder,
-  with the cable plugged in: run `make-catalog.ps1` (needs the Windows SDK's `makecat`),
-  then `install-test.ps1`. It trusts the self-signed test certificate on this machine, installs `opcom-winusb.inf` and
-  restarts the cable so WinUSB binds to it. Set `Transport=winusb` in `opcom.ini`. While WinUSB is bound, the cable has no
-  COM port and D2XX cannot open it. `uninstall-test.ps1` (elevated) removes the package and the certificate and restarts
-  the cable so FTDI's driver binds again. To check, read the cable's `DEVPKEY_Device_Service` property with `Get-PnpDeviceProperty`: it reads `WinUSB` when bound.
+- Windows, WinUSB (the default, `Transport=winusb`): the cable uses WinUSB instead of FTDI's driver, so no COM port
+  appears and D2XX cannot open it. The install guide and test scripts are in the package's `winusb` folder
+  (`winusb\README.txt`), and in `packaging/winusb` in the repo. From an elevated PowerShell in that folder, with the cable
+  plugged in: run `make-catalog.ps1` (needs the Windows SDK's `makecat`), then `install-test.ps1`. It trusts the
+  self-signed test certificate on this machine, installs `opcom-winusb.inf` and restarts the cable so WinUSB binds to it.
+  `uninstall-test.ps1` (elevated) removes the package and the certificate and restarts the cable so FTDI's driver binds
+  again. To check, read the cable's `DEVPKEY_Device_Service` property with `Get-PnpDeviceProperty`: it reads `WinUSB` when bound.
 - Loopback bench tool: `make loopback` builds `opcom-loopback`, which sets the HS-CAN filter (`82 02`, masks `7FF`, up to six IDs), asks the CAN module for loopback mode (`82 03`) and sends test frames that return through the filters, so the transmit path, the filter and both ID byte orders can be checked with no bus. It sends nothing until `82 03` is answered `C2 03 00` and the adapter still answers. Run it only with the cable off any vehicle. Not part of the packages.
 - Read-only probe: `make probe` (cross-compile as for the driver) builds `opcom-probe`, which opens the cable,
   listens for 300 ms, sends only the `0xAA` firmware version query (and `0xAB` identity with `--identity`) and prints
@@ -153,10 +151,11 @@ make test COVERAGE=1      # instrumented, then report with gcovr
 make test D2XX=1          # also builds the D2XX transport; d2xx_test runs against tests/fake_ftd2xx.c
 ```
 
-`D2XX=1` is off by default on both platforms. With it, the build includes the FTDI D2XX transport
-(`platform/d2xx.cpp`), which loads FTDI's library at run time and has no link-time dependency on it. Without it,
-`Transport=d2xx` is refused with "not built into this driver". `WINUSB=1` (Windows only, also off by default) builds
-`Transport=winusb`, which opens the cable through `winusb.dll` and `setupapi.dll` loaded at run time. It needs a WinUSB
+`D2XX=1` and `WINUSB=1` are off by default on both platforms; the Windows packages set both. With `D2XX=1`, the build
+includes the FTDI D2XX transport (`platform/d2xx.cpp`), which loads FTDI's library at run time and has no link-time
+dependency on it. Without it, `Transport=d2xx` is refused with "not built into this driver". `WINUSB=1` (Windows only)
+builds `Transport=winusb`, which opens the cable through `winusb.dll` and `setupapi.dll` loaded at run time; without it,
+`Transport=winusb` is refused the same way. It needs a WinUSB
 driver bound to the cable through an INF that declares the interface GUID in `platform/winusb.cpp`. The test package is
 `packaging/winusb/` (INF, catalog script, install and uninstall scripts): it is signed with a self-signed test certificate,
 not a Microsoft or FTDI signature, and its install trusts that certificate machine-wide. On the bench (one cable, one PC), the driver DLL

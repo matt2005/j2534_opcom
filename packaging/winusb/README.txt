@@ -15,9 +15,9 @@ What this changes
 
 Before you start
 ----------------
-1. Use one package only. The WinUSB package, the default package and the D2XX package contain the
-   same DLL names. Install the WinUSB package from the zip root, with install-x64.cmd (64-bit
-   applications) or install.cmd (32-bit), from an administrator prompt.
+1. Install the driver from the zip root, with install-x64.cmd (64-bit applications) or install.cmd
+   (32-bit), from an administrator prompt, as packaging\README.txt describes. Every Windows package
+   has both transports, so there is one package to install; this folder only binds the cable to WinUSB.
 2. Install the Windows SDK component "Signing Tools for Desktop Apps". make-catalog.ps1 needs
    makecat.exe from it, under "Windows Kits\10\bin\<version>\x64".
 3. Open an administrator PowerShell. The scripts check for it and stop if it is missing.
@@ -45,11 +45,15 @@ Run these from the winusb folder in this package, in order.
 
    If you see "The OP-COM cable is not connected", plug it in and run step 7 again.
 
-8. Point the driver at WinUSB. Edit %ProgramData%\OpCom\opcom.ini (create it from the opcom.ini in the
-   zip if it does not exist) and set:
+8. Check the transport. WinUSB is the default: the template has Transport=winusb under [device]. The
+   installer keeps an existing %ProgramData%\OpCom\opcom.ini, so an older file may still say d2xx or
+   com. Set it either way, in the config tool or by hand:
 
-     [opcom]
-     Transport=winusb
+   - The config tool is C:\OpCom\opcom_config64.exe (x64 package). Choose "WinUSB (default)", then Save.
+     It writes only Transport, COM and D2xxSerial. Save does not change the cable's driver.
+   - By hand, edit %ProgramData%\OpCom\opcom.ini and set, under [device]:
+
+       Transport=winusb
 
    With more than one cable, also set D2xxSerial to the cable's serial number.
 

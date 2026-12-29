@@ -10,7 +10,7 @@ FTDI cable, bus timing or a vehicle behaves that way. See [bring-up.md](docs/bri
 | Item | Supported | Notes |
 | --- | --- | --- |
 | J2534-1 API | 05.00 and 04.04 | The 04.04 library loads the 05.00 one and translates. |
-| Windows | x86 and x64 packages, with optional D2XX and WinUSB packages | `install.cmd` (32-bit) and `install-x64.cmd` (64-bit) from an administrator prompt. The D2XX package needs a `D2XX=1` build and the WinUSB package a `OPCOM_WINUSB=1` build; the default package refuses both transports. WinUSB needs the cable bound to WinUSB through `packaging/winusb` (elevated, self-signed test certificate), which removes the COM port; `uninstall-test.ps1` restores FTDI's driver. Not in the release workflow. |
+| Windows | x86 and x64 packages, each with the D2XX and WinUSB transports | `install.cmd` (32-bit) and `install-x64.cmd` (64-bit) from an administrator prompt. `Transport` in `opcom.ini` picks the transport. The default is `winusb`, which needs the cable bound to WinUSB through the package's `winusb` folder (elevated, self-signed test certificate); that removes the COM port, and `uninstall-test.ps1` restores FTDI's driver. `opcom_config64.exe` (x64 only) sets the transport, COM port and cable serial. |
 | Linux | x64, armhf and arm64 packages | Copy the `.so` files, set the config path, and install the udev rule for port access and latency. Optional: `D2XX=1` builds the D2XX transport; `FTDI_SIO_4F50=1` packages a rule that binds the V2 cable to `ftdi_sio`. Not validated on hardware: the code is inferred from the Windows build and has only run in host tests. |
 | macOS | Not built or packaged | Platform code is inherited but not compiled. |
 | Adapter | OP-COM USB cable (PIC18F458 behind an FTDI bridge) | Firmware 1.99 is the version tested. |
@@ -109,7 +109,7 @@ Settings are in `opcom.ini` (Windows: `%ProgramData%\OpCom\opcom.ini`; Linux: `/
 
 | Setting | Default | Purpose |
 | --- | --- | --- |
-| `Transport` | `com` | `com` for a serial port, `d2xx` for FTDI's D2XX library (Windows and Linux), `winusb` for the cable through WinUSB (Windows). `d2xx` needs a build with `D2XX=1`, `winusb` needs `WINUSB=1` and a WinUSB driver bound to the cable; the default build refuses both. |
+| `Transport` | `winusb` on Windows, `com` elsewhere | `winusb` for the cable through WinUSB (Windows; needs the WinUSB driver bound to the cable), `d2xx` for FTDI's D2XX library (Windows and Linux), `com` for a serial port, `tcp` for the simulator. Windows builds include both `d2xx` and `winusb`; a build without `D2XX=1` or `WINUSB=1` refuses the matching transport. |
 | `COM` | | Serial port for the cable (`com` transport). |
 | `D2xxSerial` | | Cable serial number when more than one is attached (`d2xx` and `winusb` transports). |
 | `D2xxLatencyMs` | `2` | FTDI latency timer, 1 to 255 ms (`d2xx` and `winusb` transports). |
@@ -163,4 +163,4 @@ Each of these returns an error, never a fake success.
 - CH-CAN (pins 12 and 13). The setup is not known, so the driver refuses those pins.
 - Repeat messages (`START_REPEAT_MESSAGE`, `QUERY_REPEAT_MESSAGE`, `STOP_REPEAT_MESSAGE`).
 - Programming voltage, voltage readings and the adapter's firmware update (bootloader) protocol.
-- A GUI configuration tool. Configuration is the text file.
+- A full GUI configuration tool. The x64 package's small tool sets only the transport, COM port and cable serial; everything else is the text file.

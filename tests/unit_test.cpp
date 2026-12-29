@@ -6,6 +6,7 @@
 #include "../opcom/session.h"
 #include "../platform/ftdi_usb.h"
 #include "../platform/platform.h"
+#include "../tools/opcom_ini.h"
 #include <stdexcept>
 #include <stdio.h>
 #include <string.h>
@@ -856,7 +857,29 @@ static void testFtdiCable() {
     CHECK(refused);
 }
 
+// The configuration tool reads and writes one key of opcom.ini and must leave the rest of the file alone.
+static void testIniText() {
+    const std::string text = "; comment\n[device]\nTransport=com\nCOM=COM4\r\n\n[opcom]\nAllowTransmit=0\n";
+    CHECK(iniValue(text, "device", "Transport", "x") == "com");
+    CHECK(iniValue(text, "device", "COM", "x") == "COM4");
+    CHECK(iniValue(text, "opcom", "Transport", "fallback") == "fallback");
+    CHECK(iniValue(text, "device", "Missing", "fallback") == "fallback");
+    CHECK(iniValue("[device]\nTransport=\n", "device", "Transport", "winusb") == "winusb");
+    CHECK(iniValue("[a]\nKey=1\n[device]\nKey=2\n", "device", "Key", "") == "2");
+
+    CHECK(setIniValue(text, "device", "Transport", "winusb") ==
+          "; comment\n[device]\nTransport=winusb\nCOM=COM4\r\n\n[opcom]\nAllowTransmit=0\n");
+    CHECK(setIniValue(text, "device", "D2xxSerial", "FT1") ==
+          "; comment\n[device]\nTransport=com\nCOM=COM4\r\nD2xxSerial=FT1\r\n\n[opcom]\nAllowTransmit=0\n");
+    CHECK(setIniValue("[opcom]\nAllowTransmit=0\n", "device", "Transport", "winusb") ==
+          "[opcom]\nAllowTransmit=0\n\n[device]\nTransport=winusb\n");
+    CHECK(setIniValue("", "device", "Transport", "winusb") == "[device]\nTransport=winusb\n");
+    CHECK(setIniValue("[device]\nName=x", "device", "Transport", "winusb") == "[device]\nName=x\nTransport=winusb");
+    CHECK(setIniValue("[a]\nKey=1\n[device]\n", "device", "Key", "2") == "[a]\nKey=1\n[device]\nKey=2\n");
+}
+
 int main() {
+    testIniText();
     testFraming();
     testReceiveRate();
     testSessionFailures();
