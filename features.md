@@ -1,6 +1,6 @@
 # Supported features
 
-This describes what the driver does in v0.0.1 and how well each part is verified. It is a prerelease, and it has been run against one OP-COM cable on the bench and on one running vehicle, reads only. Host tests
+This describes what the driver does in v0.1.0 and how well each part is verified. It is a prerelease, and it has been run against one OP-COM cable on the bench and on one running vehicle, reads only. Host tests
 and the simulator show that the driver follows the documented adapter protocol. They do not show that the adapter, the
 FTDI cable, bus timing or a vehicle behaves that way. See [bring-up.md](docs/bring-up.md) for the hardware record and
 [opcom-protocol.md](docs/opcom-protocol.md) for the protocol and its evidence.
@@ -10,14 +10,13 @@ FTDI cable, bus timing or a vehicle behaves that way. See [bring-up.md](docs/bri
 | Item | Supported | Notes |
 | --- | --- | --- |
 | J2534-1 API | 05.00 and 04.04 | The 04.04 library loads the 05.00 one and translates. |
-| Windows | x86 and x64 packages | `install.cmd` (32-bit) and `install-x64.cmd` (64-bit) from an administrator prompt. |
-| Linux | x64, armhf and arm64 packages | Copy the `.so` files, set the config path, and install the udev rule for port access and latency. Not validated on hardware: the code is inferred from the Windows build and has only run in host tests. |
+| Windows | x86 and x64 packages, with optional D2XX and WinUSB packages | `install.cmd` (32-bit) and `install-x64.cmd` (64-bit) from an administrator prompt. The D2XX package needs a `D2XX=1` build and the WinUSB package a `OPCOM_WINUSB=1` build; the default package refuses both transports. WinUSB needs the cable bound to WinUSB through `packaging/winusb` (elevated, self-signed test certificate), which removes the COM port; `uninstall-test.ps1` restores FTDI's driver. Not in the release workflow. |
+| Linux | x64, armhf and arm64 packages | Copy the `.so` files, set the config path, and install the udev rule for port access and latency. Optional: `D2XX=1` builds the D2XX transport; `FTDI_SIO_4F50=1` packages a rule that binds the V2 cable to `ftdi_sio`. Not validated on hardware: the code is inferred from the Windows build and has only run in host tests. |
 | macOS | Not built or packaged | Platform code is inherited but not compiled. |
 | Adapter | OP-COM USB cable (PIC18F458 behind an FTDI bridge) | Firmware 1.99 is the version tested. |
 
 **Linux is not validated on hardware.** The Linux build has only been tested in host tests against the simulator. It has not
-been run against an OP-COM cable on Linux. The Linux code is inferred from the Windows version. D2XX is not available on
-Linux.
+been run against an OP-COM cable on Linux. The Linux code is inferred from the Windows version. D2XX on Linux needs a `D2XX=1` build and FTDI's library; it is not validated either.
 
 ## Buses and protocols
 
@@ -90,6 +89,9 @@ Linux.
   `PassThruGetLastError` says `adapter locked up: unplug it from USB and the car, replug, reopen`.
 - **Recovery is physical.** The driver cannot reset the adapter. Unplug the cable from USB and the vehicle, plug both back
   in, then close and reopen the device.
+- **Close on WinUSB.** Closing clears the cable's DTR and RTS lines and purges both buffers. Before this, the LED stayed
+  on after a session and the next open could go unanswered until a replug (one cable, bench). What the LED signals is not
+  known; see [opcom-protocol.md](docs/opcom-protocol.md).
 - **Latency timer.** On the D2XX transport, the driver sets the FTDI latency timer on every open (`D2xxLatencyMs`, default
   2 ms).
 
@@ -107,10 +109,10 @@ Settings are in `opcom.ini` (Windows: `%ProgramData%\OpCom\opcom.ini`; Linux: `/
 
 | Setting | Default | Purpose |
 | --- | --- | --- |
-| `Transport` | `com` | `com` for a serial port, `d2xx` for the FTDI D2XX driver (Windows). |
+| `Transport` | `com` | `com` for a serial port, `d2xx` for FTDI's D2XX library (Windows and Linux), `winusb` for the cable through WinUSB (Windows). `d2xx` needs a build with `D2XX=1`, `winusb` needs `WINUSB=1` and a WinUSB driver bound to the cable; the default build refuses both. |
 | `COM` | | Serial port for the cable (`com` transport). |
-| `D2xxSerial` | | Cable serial number when more than one is attached (`d2xx` transport). |
-| `D2xxLatencyMs` | `2` | FTDI latency timer, 1 to 255 ms (`d2xx` transport). |
+| `D2xxSerial` | | Cable serial number when more than one is attached (`d2xx` and `winusb` transports). |
+| `D2xxLatencyMs` | `2` | FTDI latency timer, 1 to 255 ms (`d2xx` and `winusb` transports). |
 | `ByteGapUs` | `500` | Pause between bytes of a frame, 0 to 5000 µs. |
 | `HwFilterIds` | empty | Up to six exact hardware filter IDs, or `all`. |
 | `AllowTransmit` | `0` | Allows the driver to send frames. |
@@ -140,12 +142,15 @@ samples, not a vehicle's. See [simulator.md](docs/simulator.md).
 
 - **Host tests** (`make test`): unit tests for framing, commands and the ISO 15765 state machines, and end-to-end tests
   that load the built libraries through `ctypes` against the simulator. Run in Docker.
-- **Line coverage** of the new sources (`driver/`, `opcom/`) is 95.8% (gcovr 5.2). The CI threshold is 90%.
-- **Bench**: one cable, firmware 1.99, Windows 10 x64, D2XX. Reads and the init sequence were run; the only transmit was
-  bench loopback.
+- **Line coverage** of the new sources (`driver/`, `opcom/`) is 95.8% (1746 of 1823 lines; gcovr 5.2, gcc from Debian bookworm, `make test COVERAGE=1`, measured on the v0.1.0 tree). The CI threshold is 90%.
+- **Bench**: one cable, firmware 1.99, Windows 10 x64. D2XX: reads and the init sequence were run; the only transmit was
+  bench loopback. WinUSB: open, version and close, with the init sequence and no CAN channel in those runs. Before the
+  close change the 05.00 DLL passed 30 of 30 and the 04.04 DLL 10 of 10; after it, three back-to-back opens passed with the
+  LED off afterwards. A connect and disconnect (HS-CAN, no transmit) passed on the DLL before the close change.
 - **Vehicle**: one running vehicle, reads only. HS-CAN, MS-CAN and single-wire CAN all received traffic.
 - **Not verified**: transmit onto a bus, bit timing on a scope, other cables and firmware, runs longer than 150 s, and the
-  32-bit DLL against a cable.
+  32-bit DLL against a cable. On WinUSB: a vehicle, transmit, the connect and disconnect on the final build, and the
+  installer on a clean machine.
 
 ## Not supported
 

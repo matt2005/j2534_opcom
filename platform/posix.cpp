@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "posix.h"
 #include "platform.h"
+#include "ftdi_usb.h"
 #include <arpa/inet.h>
 #include <cerrno>
 #include <climits>
@@ -479,6 +480,12 @@ static bool waitReady(int file, short events, uint32_t timeout) {
 }
 
 void Stream::close() {
+    if (d2xx_) {
+        d2xxClose(d2xx_);
+        d2xx_ = NULL;
+    }
+    delete cable_;
+    cable_ = NULL;
     if (socket_ >= 0) {
         ::close(static_cast<int>(socket_));
         socket_ = -1;
@@ -517,12 +524,17 @@ void Stream::openTcp(const std::string &host, unsigned port, uint32_t timeout) {
     setsockopt(file, IPPROTO_TCP, TCP_NODELAY, &yes, sizeof(yes));
 }
 
-void Stream::openD2xx(const std::string &, unsigned, unsigned) {
-    throw std::runtime_error("The d2xx transport is only available on Windows");
-}
-
-uint32_t Stream::transferD2xx(unsigned char *, size_t, uint32_t, bool) {
-    throw std::runtime_error("transport is closed");
+// FTDI's Linux D2XX library, found by the dynamic loader's search path. It is tried by the plain
+// name, then by the versioned name in case only that is installed. Throws when neither loads.
+Library loadD2xxLibrary() {
+    Library library = openLibrary("libftd2xx.so");
+    if (!library) {
+        library = openLibrary("libftd2xx.so.1");
+    }
+    if (!library) {
+        throw std::runtime_error("libftd2xx.so is not installed; install FTDI's D2XX library for Linux");
+    }
+    return library;
 }
 
 void Stream::openCom(const std::string &name, unsigned baud) {
@@ -564,10 +576,22 @@ bool Stream::alive() {
         return (result >= 0 || errno == EINTR) &&
                !(descriptor.revents & (POLLERR | POLLHUP | POLLNVAL));
     }
+    if (d2xx_) {
+        return d2xxAlive(d2xx_);
+    }
+    if (cable_) {
+        return cable_->alive();
+    }
     return false;
 }
 
 size_t Stream::readSome(unsigned char *data, size_t max, uint32_t timeoutMs) {
+    if (d2xx_) {
+        return d2xxReadSome(d2xx_, data, max, timeoutMs);
+    }
+    if (cable_) {
+        return cable_->read(data, max, timeoutMs);
+    }
     int file = socket_ >= 0 ? static_cast<int>(socket_) : static_cast<int>(serial_);
     if (file < 0) {
         throw std::runtime_error("transport is closed");

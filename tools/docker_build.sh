@@ -58,20 +58,44 @@ if [[ ! $SOURCE_DATE_EPOCH =~ ^[0-9]+$ ]]; then
     exit 1
 fi
 
+# OPCOM_D2XX=1 builds the FTDI D2XX transport into the package. That package gets its own name, so the
+# default package and the D2XX one can both be published.
+d2xx=${OPCOM_D2XX:-0}
+case $d2xx in
+    0|1) ;;
+    *) echo "OPCOM_D2XX must be 0 or 1, not $d2xx" >&2; exit 2 ;;
+esac
+# OPCOM_WINUSB=1 builds the WinUSB transport (Transport=winusb) into a separate -winusb package. The two
+# transports are separate packages, so one build cannot carry both.
+winusb=${OPCOM_WINUSB:-0}
+case $winusb in
+    0|1) ;;
+    *) echo "OPCOM_WINUSB must be 0 or 1, not $winusb" >&2; exit 2 ;;
+esac
+if [[ $d2xx == 1 && $winusb == 1 ]]; then
+    echo "OPCOM_D2XX and OPCOM_WINUSB build separate packages; set one of them, not both" >&2
+    exit 2
+fi
+
 # The cross compiler prefix and build directory of each package. The 32-bit build tree is
 # build/win32 and the 64-bit one build/win64, so the two cannot overwrite each other.
 cross_compile() { [[ $1 == x64 ]] && echo x86_64-w64-mingw32- || echo i686-w64-mingw32-; }
 build_directory() { [[ $1 == x64 ]] && echo build/win64/$config || echo build/win32/$config; }
 # A debug package gets its own name so it cannot be mistaken for the release driver.
-package_name() { [[ $config == debug ]] && echo "opcom-j2534-driver-windows-$1-debug.zip" || echo "opcom-j2534-driver-windows-$1.zip"; }
+package_name() {
+    local prefix=opcom-j2534-driver
+    [[ $d2xx == 1 ]] && prefix=opcom-j2534-driver-d2xx
+    [[ $winusb == 1 ]] && prefix=opcom-j2534-driver-winusb
+    [[ $config == debug ]] && echo "$prefix-windows-$1-debug.zip" || echo "$prefix-windows-$1.zip"
+}
 
 build_package() {
-    make CONFIG="$config" CROSS_COMPILE="$(cross_compile "$1")" -j2 package
+    make CONFIG="$config" D2XX="$d2xx" WINUSB="$winusb" CROSS_COMPILE="$(cross_compile "$1")" -j2 package
 }
 
 # The packaging tools and the synthetic-PE compatibility tests run natively, before any package.
 python3 tests/test_wincompat.py
-make CONFIG="$config" -j2 test
+make CONFIG="$config" D2XX="$d2xx" -j2 test
 
 staged_archives=()
 trap 'rm -f -- "${staged_archives[@]}"' EXIT

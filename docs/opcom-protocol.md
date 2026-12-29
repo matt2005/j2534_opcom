@@ -111,6 +111,27 @@ There is no state query. The adapter's mode cannot be read back, so the driver r
 (`EA 01 70`). The driver refuses a version below the configured floor. The third-party script (Misek) sends the same
 nine commands in the same order.
 
+### Close, the LED, and what is not known (bench, 2026-12-29)
+
+Bench, one OP-COM USB V2 cable, firmware 1.99, one Windows 10 x64 PC, the WinUSB driver unless a row says otherwise:
+
+- With the cable replugged and nothing running, the LED is off.
+- It comes on while a session has the cable open. Before the close change below, it stayed on after the session ended.
+  The next open then got no reply to its first command (`no reply from adapter`) until the cable was unplugged from USB
+  and replugged. This followed an open-only run and a connect-and-disconnect run.
+- The same nine init commands sent by `gm_logger` (`INIT_SEQUENCE`), and the D2XX driver, leave the LED off after the
+  session.
+- The WinUSB close did not release the cable's DTR and RTS lines, which the open asserts. `FtdiCable::close()` now clears
+  DTR and RTS and purges both buffers, once. After that change, three back-to-back open, version and close runs all
+  returned status 0, and the LED was off after them.
+- The working explanation is that the lines or the close path, not the init, leave the adapter active. It is not
+  confirmed: the protocol does not say what drives the LED, and the mode cannot be read back.
+- A disconnect sends `82 02` through `Engine::stopReceiving`, and so does a close while a CAN channel is still connected.
+  The reply is not checked, and the driver log that would show it was not written, so whether the module leaves receive mode is not known.
+
+Not known: what the LED signals (an open session, the CAN module, or power), which line drives it, and whether `82 02` is
+answered on disconnect.
+
 ## Bus setup
 
 | Bus | Commands | Evidence |

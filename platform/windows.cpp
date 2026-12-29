@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "platform.h"
+#include "ftdi_usb.h"
 #include <climits>
 #include <cstdio>
 #include <shlobj.h>
@@ -325,40 +326,10 @@ static HANDLE asHandle(intptr_t value) {
     return reinterpret_cast<HANDLE>(value);
 }
 
-// FTDI D2XX is loaded at run time. The driver then adds no import (the XP and Windows 7 import lists
-// stay as they are) and still loads on a PC that has no FTDI driver.
-namespace {
-typedef ULONG FtStatus;
-typedef void *FtHandle;
-
-struct D2xxApi {
-    FtStatus(WINAPI *createList)(DWORD *count);
-    FtStatus(WINAPI *infoDetail)(DWORD index, DWORD *flags, DWORD *type, DWORD *id, DWORD *location,
-                                 char *serial, char *description, FtHandle *handle);
-    FtStatus(WINAPI *open)(int index, FtHandle *handle);
-    FtStatus(WINAPI *close)(FtHandle handle);
-    FtStatus(WINAPI *read)(FtHandle handle, void *data, DWORD size, DWORD *done);
-    FtStatus(WINAPI *write)(FtHandle handle, void *data, DWORD size, DWORD *done);
-    FtStatus(WINAPI *setBaud)(FtHandle handle, ULONG baud);
-    FtStatus(WINAPI *setData)(FtHandle handle, UCHAR bits, UCHAR stop, UCHAR parity);
-    FtStatus(WINAPI *setFlow)(FtHandle handle, USHORT flow, UCHAR on, UCHAR off);
-    FtStatus(WINAPI *setTimeouts)(FtHandle handle, ULONG read, ULONG write);
-    FtStatus(WINAPI *setLatency)(FtHandle handle, UCHAR milliseconds);
-    FtStatus(WINAPI *purge)(FtHandle handle, ULONG mask);
-    FtStatus(WINAPI *queueStatus)(FtHandle handle, DWORD *waiting);
-    FtStatus(WINAPI *setDtr)(FtHandle handle);
-    FtStatus(WINAPI *setRts)(FtHandle handle);
-};
-
-const DWORD OPCOM_FTDI_ID = 0x04034F50; // USB 0403:4F50, the OP-COM USB V2 cable
-
-// Loaded once and kept for the life of the process.
-const D2xxApi &d2xx() {
-    static D2xxApi api;
-    static bool loaded = false;
-    if (loaded) {
-        return api;
-    }
+// FTDI's D2XX library, loaded from the system folder. It is compiled only with D2XX=1. The driver
+// adds no import for it (the XP and Windows 7 import lists stay as they are) and still loads on a PC
+// that has no FTDI driver.
+Library loadD2xxLibrary() {
     char directory[MAX_PATH];
     UINT length = GetSystemDirectoryA(directory, sizeof(directory));
     if (!length || length >= sizeof(directory) - 16) {
@@ -368,107 +339,16 @@ const D2xxApi &d2xx() {
     if (!library) {
         throw std::runtime_error("ftd2xx.dll is not installed; install the FTDI or OP-COM cable driver");
     }
-    struct Entry {
-        const char *name;
-        void **slot;
-    };
-    const Entry entries[] = {
-        {"FT_CreateDeviceInfoList", reinterpret_cast<void **>(&api.createList)},
-        {"FT_GetDeviceInfoDetail", reinterpret_cast<void **>(&api.infoDetail)},
-        {"FT_Open", reinterpret_cast<void **>(&api.open)},
-        {"FT_Close", reinterpret_cast<void **>(&api.close)},
-        {"FT_Read", reinterpret_cast<void **>(&api.read)},
-        {"FT_Write", reinterpret_cast<void **>(&api.write)},
-        {"FT_SetBaudRate", reinterpret_cast<void **>(&api.setBaud)},
-        {"FT_SetDataCharacteristics", reinterpret_cast<void **>(&api.setData)},
-        {"FT_SetFlowControl", reinterpret_cast<void **>(&api.setFlow)},
-        {"FT_SetTimeouts", reinterpret_cast<void **>(&api.setTimeouts)},
-        {"FT_SetLatencyTimer", reinterpret_cast<void **>(&api.setLatency)},
-        {"FT_Purge", reinterpret_cast<void **>(&api.purge)},
-        {"FT_GetQueueStatus", reinterpret_cast<void **>(&api.queueStatus)},
-        {"FT_SetDtr", reinterpret_cast<void **>(&api.setDtr)},
-        {"FT_SetRts", reinterpret_cast<void **>(&api.setRts)},
-    };
-    for (size_t i = 0; i < sizeof(entries) / sizeof(entries[0]); ++i) {
-        *entries[i].slot = findSymbol(library, entries[i].name);
-        if (!*entries[i].slot) {
-            closeLibrary(library);
-            throw std::runtime_error("ftd2xx.dll lacks a function the driver needs");
-        }
-    }
-    loaded = true;
-    return api;
-}
-
-// Waits until the cable has bytes for the host or the time is up. FT_Read waits for the full count,
-// so it is only called once the queue says something is there. Returns the bytes waiting.
-DWORD d2xxWaitReceive(const D2xxApi &api, FtHandle handle, uint32_t timeoutMs) {
-    uint32_t deadline = GetTickCount() + timeoutMs;
-    for (;;) {
-        DWORD waiting = 0;
-        if (api.queueStatus(handle, &waiting)) {
-            throw std::runtime_error("D2XX device disconnected");
-        }
-        if (waiting || static_cast<int32_t>(deadline - GetTickCount()) <= 0) {
-            return waiting;
-        }
-        Sleep(1);
-    }
-}
-} // namespace
-
-void Stream::openD2xx(const std::string &serial, unsigned baud, unsigned latencyMs) {
-    close();
-    const D2xxApi &api = d2xx();
-    DWORD count = 0;
-    if (api.createList(&count)) {
-        throw std::runtime_error("D2XX device enumeration failed");
-    }
-    int index = -1;
-    bool busy = false;
-    for (DWORD i = 0; i < count && index < 0; ++i) {
-        DWORD flags = 0;
-        DWORD type = 0;
-        DWORD id = 0;
-        DWORD location = 0;
-        char number[64] = {};
-        char description[64] = {};
-        FtHandle unused = NULL;
-        if (api.infoDetail(i, &flags, &type, &id, &location, number, description, &unused)) {
-            continue;
-        }
-        bool wanted = serial.empty() ? id == OPCOM_FTDI_ID : serial == number;
-        if (!wanted) {
-            continue;
-        }
-        if (flags & 1) { // FT_FLAGS_OPENED: another program has it
-            busy = true;
-            continue;
-        }
-        index = static_cast<int>(i);
-    }
-    if (index < 0) {
-        throw std::runtime_error(busy ? "the OP-COM cable is open in another program"
-                                      : "no OP-COM cable found through D2XX");
-    }
-    FtHandle handle = NULL;
-    if (api.open(index, &handle) || !handle) {
-        throw std::runtime_error("cannot open the OP-COM cable through D2XX");
-    }
-    d2xx_ = handle;
-    // The same line settings as openCom: 8N1, no flow control, DTR and RTS asserted.
-    if (api.setBaud(handle, baud) || api.setData(handle, 8, 0, 0) || api.setFlow(handle, 0, 0, 0) ||
-        api.setLatency(handle, static_cast<UCHAR>(latencyMs)) || api.setDtr(handle) || api.setRts(handle) ||
-        api.purge(handle, 3)) {
-        throw std::runtime_error("D2XX port configuration failed");
-    }
+    return library;
 }
 
 void Stream::close() {
     if (d2xx_) {
-        d2xx().close(d2xx_);
+        d2xxClose(d2xx_);
         d2xx_ = NULL;
     }
+    delete cable_;
+    cable_ = NULL;
 
     if (socket_ != -1) {
         closesocket(socket_);
@@ -594,8 +474,10 @@ bool Stream::alive() {
     }
 
     if (d2xx_) {
-        DWORD waiting;
-        return d2xx().queueStatus(d2xx_, &waiting) == 0;
+        return d2xxAlive(d2xx_);
+    }
+    if (cable_) {
+        return cable_->alive();
     }
 
     return false;
@@ -617,16 +499,10 @@ size_t Stream::readSome(unsigned char *data, size_t max, uint32_t timeoutMs) {
         return transferTcp(data, max, 100, false);
     }
     if (d2xx_) {
-        const D2xxApi &api = d2xx();
-        DWORD waiting = d2xxWaitReceive(api, d2xx_, timeoutMs);
-        if (!waiting) {
-            return 0;
-        }
-        DWORD done = 0;
-        if (api.read(d2xx_, data, waiting < max ? waiting : static_cast<DWORD>(max), &done)) {
-            throw std::runtime_error("D2XX device disconnected");
-        }
-        return done;
+        return d2xxReadSome(d2xx_, data, max, timeoutMs);
+    }
+    if (cable_) {
+        return cable_->read(data, max, timeoutMs);
     }
     if (serial_ == -1) {
         throw std::runtime_error("transport is closed");
@@ -722,26 +598,6 @@ uint32_t Stream::transferCom(unsigned char *data, size_t size, uint32_t timeout,
     }
 
     return transferred;
-}
-
-uint32_t Stream::transferD2xx(unsigned char *data, size_t size, uint32_t timeout, bool writing) {
-    const D2xxApi &api = d2xx();
-    DWORD done = 0;
-    if (writing) {
-        if (api.setTimeouts(d2xx_, timeout, timeout) ||
-            api.write(d2xx_, data, static_cast<DWORD>(size), &done)) {
-            throw std::runtime_error("D2XX device disconnected");
-        }
-    } else {
-        DWORD waiting = d2xxWaitReceive(api, d2xx_, timeout);
-        if (waiting && api.read(d2xx_, data, waiting < size ? waiting : static_cast<DWORD>(size), &done)) {
-            throw std::runtime_error("D2XX device disconnected");
-        }
-    }
-    if (!done) {
-        throw std::runtime_error("D2XX I/O deadline or disconnect");
-    }
-    return done;
 }
 
 } // namespace platform

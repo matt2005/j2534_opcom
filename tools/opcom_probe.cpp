@@ -93,12 +93,13 @@ static bool isAllowedQuery(unsigned command) {
 }
 
 static void usage() {
-    printf("Usage: opcom-probe [--transport d2xx|com|tcp] [--serial FTDI-SERIAL] [--com NAME]\n"
+    printf("Usage: opcom-probe [--transport d2xx|winusb|com|tcp] [--serial FTDI-SERIAL] [--com NAME]\n"
            "                   [--host IPV4] [--port N] [--baud N] [--checksum length|payload]\n"
            "                   [--identity] [--command 3E|AA|AB [--repeat N]] [--byte-gap MS | --byte-gap-us US (0 to 5000, default 500)] [--wait MS]\n"
            "Sends only 0xAA (firmware version), and 0xAB with --identity. --command sends just that one\n"
            "query instead (3E, AA or AB; nothing else is accepted); --repeat sends it N times (1 to 1000) in the\n"
-           "one open session and prints the totals. Default transport: d2xx.\n");
+           "one open session and prints the totals. Default transport: d2xx. winusb needs a WINUSB=1 build and the\n"
+           "cable bound to WinUSB.\n");
 }
 
 int main(int argc, char **argv) {
@@ -174,7 +175,7 @@ int main(int argc, char **argv) {
             return 2;
         }
     }
-    if (transport != "d2xx" && transport != "com" && transport != "tcp") {
+    if (transport != "d2xx" && transport != "winusb" && transport != "com" && transport != "tcp") {
         usage();
         return 2;
     }
@@ -183,6 +184,8 @@ int main(int argc, char **argv) {
         platform::Stream stream;
         if (transport == "d2xx") {
             stream.openD2xx(serial, baud);
+        } else if (transport == "winusb") {
+            stream.openWinUsb(serial, baud, platform::D2XX_DEFAULT_LATENCY_MS);
         } else if (transport == "com") {
             stream.openCom(com, baud);
         } else {

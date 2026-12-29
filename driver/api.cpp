@@ -95,6 +95,8 @@ static bool acquireLease(Device &candidate) {
                                ? candidate.settings.host + ":" + port
                            : candidate.settings.transport == "d2xx"
                                ? "d2xx:" + candidate.settings.d2xxSerial
+                           : candidate.settings.transport == "winusb"
+                               ? "winusb:" + candidate.settings.d2xxSerial
                                : candidate.settings.com;
     return candidate.lease.acquire(endpoint);
 }
@@ -234,6 +236,8 @@ J2534_LONG PassThruOpen(const char *name, J2534_ULONG *id) {
             candidate->port.stream.openTcp(settings.host, settings.port, settings.replyTimeout);
         } else if (settings.transport == "d2xx") {
             candidate->port.stream.openD2xx(settings.d2xxSerial, settings.baud, settings.d2xxLatencyMs);
+        } else if (settings.transport == "winusb") {
+            candidate->port.stream.openWinUsb(settings.d2xxSerial, settings.baud, settings.d2xxLatencyMs);
         } else {
             candidate->port.stream.openCom(settings.com, settings.baud);
         }

@@ -16,6 +16,10 @@ services:
       LC_ALL: C.UTF-8
       TZ: UTC
       SOURCE_DATE_EPOCH: ${SOURCE_DATE_EPOCH:-}
+      # 1 builds the FTDI D2XX transport into a separate -d2xx package.
+      OPCOM_D2XX: ${OPCOM_D2XX:-0}
+      # 1 builds the WinUSB transport (Transport=winusb) into a separate -winusb package. Not with OPCOM_D2XX=1.
+      OPCOM_WINUSB: ${OPCOM_WINUSB:-0}
     volumes:
       - type: bind
         source: ./build/docker

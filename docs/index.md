@@ -78,11 +78,11 @@ sends about 100 frames a second at the default byte gap, so it cannot make a 30 
 | Windows x86 and x64 | Docker, reproducible packages with XP and Windows 7 import checks | Not run in CI |
 | Linux x64, armhf, arm64 | Docker, reproducible packages | Host tests only. Not validated on hardware |
 | Simulator | Linux, in `make test` | Yes, against the sim |
-| Live adapter | Windows x64, one OP-COM USB V2 cable (firmware 1.99) | Bench and vehicle runs, reads only; see [Bench bring-up](bring-up.md). Nothing was transmitted onto a bus |
+| Live adapter | Windows x64, one OP-COM USB V2 cable (firmware 1.99), through D2XX or WinUSB | D2XX: bench and vehicle runs, reads only. WinUSB: bench open, version and close only, no vehicle. See [Bench bring-up](bring-up.md). Nothing was transmitted onto a bus |
 
 !!! warning "Linux is not validated on hardware"
     The Linux build has only been tested in host tests against the simulator. It has not been run against an OP-COM cable
-    on Linux. The Linux code is inferred from the Windows version. D2XX is not available on Linux.
+    on Linux. The Linux code is inferred from the Windows version. D2XX on Linux needs a `D2XX=1` build and FTDI's library; it is not validated either.
 
 !!! danger "Caution: receive rate"
     The adapter cannot be relied on to receive more than about 300 frames per second on HS-CAN. Above that it damages its

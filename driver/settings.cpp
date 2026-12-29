@@ -70,7 +70,7 @@ Settings loadSettings() {
     bool validTimeout = settings.replyTimeout >= 50 && settings.replyTimeout <= 10000;
     bool validPort = settings.port > 0 && settings.port <= 65535;
     bool validTransport = settings.transport == "tcp" || settings.transport == "com" ||
-                          settings.transport == "d2xx";
+                          settings.transport == "d2xx" || settings.transport == "winusb";
     if (!validName || !validTimeout || !validPort || !validTransport || !settings.baud) {
         throw std::runtime_error("invalid opcom.ini settings");
     }

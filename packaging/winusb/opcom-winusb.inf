@@ -1,0 +1,57 @@
+; SPDX-License-Identifier: GPL-3.0-only
+; Binds Microsoft's inbox WinUSB driver to the OP-COM USB V2 cable (FTDI FT232R, 0403:4F50) so that
+; Transport=winusb can open it. Replaces FTDI's FTDIBUS driver for this device while installed, so the
+; D2XX transport and the COM port do not work on the cable until this package is removed.
+; The interface GUID must match WINUSB_INTERFACE_GUID in platform/winusb.cpp.
+; Test package: the catalog is signed with a self-signed test certificate (see make-catalog.ps1), not an
+; attested Microsoft or FTDI signature.
+
+[Version]
+Signature = "$Windows NT$"
+Class = USBDevice
+ClassGUID = {88BAE032-5A81-49f0-BC3D-A4FF138216D6}
+Provider = %ProviderName%
+CatalogFile = opcom-winusb.cat
+DriverVer = 12/29/2026,1.0.0.0
+
+[Manufacturer]
+%MfgName% = Standard,NTx86,NTamd64
+
+[Standard.NTx86]
+%DeviceName% = USB_Install, USB\VID_0403&PID_4F50
+
+[Standard.NTamd64]
+%DeviceName% = USB_Install, USB\VID_0403&PID_4F50
+
+[USB_Install]
+Include = winusb.inf
+Needs = WINUSB.NT
+
+[USB_Install.Services]
+Include = winusb.inf
+AddService = WinUSB, 0x00000002, WinUSB_ServiceInstall
+
+[WinUSB_ServiceInstall]
+DisplayName = %WinUSB_SvcDesc%
+ServiceType = 1
+StartType = 3
+ErrorControl = 1
+ServiceBinary = %12%\WinUSB.sys
+
+[USB_Install.Wdf]
+KmdfService = WINUSB, WinUsb_Install
+
+[WinUsb_Install]
+KmdfLibraryVersion = 1.9
+
+[USB_Install.HW]
+AddReg = Dev_AddReg
+
+[Dev_AddReg]
+HKR,,DeviceInterfaceGUIDs,0x10000,"{5e2c3b0a-7f41-4c8e-9d3a-0b6f2a1e7c44}"
+
+[Strings]
+ProviderName = "OpenDIAG"
+MfgName = "OpenDIAG"
+DeviceName = "OP-COM USB V2 (WinUSB, OpenDIAG test)"
+WinUSB_SvcDesc = "WinUSB driver for the OP-COM USB V2 cable"

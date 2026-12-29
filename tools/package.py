@@ -19,12 +19,17 @@ PACKAGING = {
     "x86": ("README.txt", "install.cmd", "uninstall.cmd"),
     "x64": ("README-x64.txt", "install-x64.cmd", "uninstall-x64.cmd"),
 }
+# The WinUSB package adds the guide and the test scripts that bind the cable to WinUSB, in a winusb folder
+# (the scripts find their build folder next to themselves, so the folder has to stay together).
+WINUSB_PACKAGING = ("winusb/README.txt", "winusb/opcom-winusb.inf", "winusb/make-catalog.ps1",
+                    "winusb/install-test.ps1", "winusb/uninstall-test.ps1")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
     parser.add_argument("--arch", choices=sorted(ARCHITECTURES), default="x86")
+    parser.add_argument("--winusb", action="store_true", help="add the WinUSB install guide and test scripts")
     args = parser.parse_args()
     directory = args.directory.resolve()
     project = Path(__file__).resolve().parents[1]
@@ -38,7 +43,8 @@ def main():
     # A release always ships the template, never a developer's local endpoint configuration.
     files["opcom.ini"] = (project / "opcom.ini").read_bytes()
     files["wincompat.json"] = (directory / "wincompat.json").read_bytes()
-    for name in PACKAGING[args.arch]:
+    scripts = PACKAGING[args.arch] + (WINUSB_PACKAGING if args.winusb else ())
+    for name in scripts:
         text = (project / "packaging" / name).read_text()
         files[name] = text.replace("\n", "\r\n").encode("ascii")
     for name in ("j2534.h", "j2534_0404.h", "j2534_types.h"):

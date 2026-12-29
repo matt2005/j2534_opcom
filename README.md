@@ -13,8 +13,8 @@ armhf, arm64; not validated on hardware). It is built on the structure of the Op
 
 > [!NOTE]
 > **Linux is not validated on hardware.** The Linux build has only been tested in host tests against the simulator. It has
-> not been run against an OP-COM cable on Linux. The Linux code is inferred from the Windows version. D2XX is not
-> available on Linux.
+> not been run against an OP-COM cable on Linux. The Linux code is inferred from the Windows version. D2XX on Linux needs a
+> `make D2XX=1` build and FTDI's library; it is not validated either.
 
 > [!WARNING]
 > **No warranty. Use at your own risk.** This software is provided as-is, and everything it does to a vehicle is your
@@ -81,10 +81,22 @@ Packages: `opcom-j2534-driver-windows-x86.zip`, `opcom-j2534-driver-windows-x64.
   driver for its USB ID. The OP-COM USB V2 seen during bring-up reports `0403:4F50`, which the stock FTDI driver does not
   bind. Install the cable's own driver, or add the ID with FTDI's CDM tool, then replug the cable. If the driver is
   installed but still creates no COM port (the cable's driver can leave "Load VCP" off), set `Transport=d2xx` in
-  `opcom.ini` instead. The driver then opens the cable through `ftd2xx.dll` from the system folder, so no port is
+  `opcom.ini` instead. That needs the `opcom-j2534-driver-d2xx-windows-*.zip` package (built with `D2XX=1`); the
+  default package refuses `Transport=d2xx`. Install one Windows package only: the default, D2XX and WinUSB packages all contain the same
+  DLL names. The driver then opens the cable through `ftd2xx.dll` from the system folder, so no port is
   needed; set `D2xxSerial=` to the cable's serial number when more than one is attached. The latency timer is set to
   2 ms by the driver on this path (`D2xxLatencyMs` under `[opcom]`, 1 to 255). The d2xx transport was run on the cable on the bench and on a running vehicle, reads only (the x64
   package; see docs/bring-up.md); transmit onto a bus is not tested.
+- Windows, WinUSB (optional, not in the release workflow): use this only when the FTDI driver is not wanted for the cable.
+  Build with `OPCOM_WINUSB=1` (`docker compose run`, see `tools/docker_build.sh`), which gives
+  `opcom-j2534-driver-winusb-windows-x86.zip` and `-x64.zip`, and install that package as above. The zip also holds the
+  install guide and test scripts in its `winusb` folder (`winusb\README.txt`), which are the steps to follow on a
+  machine. From the repo, the same scripts are in `packaging/winusb`. Then, from an elevated PowerShell in that folder,
+  with the cable plugged in: run `make-catalog.ps1` (needs the Windows SDK's `makecat`),
+  then `install-test.ps1`. It trusts the self-signed test certificate on this machine, installs `opcom-winusb.inf` and
+  restarts the cable so WinUSB binds to it. Set `Transport=winusb` in `opcom.ini`. While WinUSB is bound, the cable has no
+  COM port and D2XX cannot open it. `uninstall-test.ps1` (elevated) removes the package and the certificate and restarts
+  the cable so FTDI's driver binds again. To check, read the cable's `DEVPKEY_Device_Service` property with `Get-PnpDeviceProperty`: it reads `WinUSB` when bound.
 - Loopback bench tool: `make loopback` builds `opcom-loopback`, which sets the HS-CAN filter (`82 02`, masks `7FF`, up to six IDs), asks the CAN module for loopback mode (`82 03`) and sends test frames that return through the filters, so the transmit path, the filter and both ID byte orders can be checked with no bus. It sends nothing until `82 03` is answered `C2 03 00` and the adapter still answers. Run it only with the cable off any vehicle. Not part of the packages.
 - Read-only probe: `make probe` (cross-compile as for the driver) builds `opcom-probe`, which opens the cable,
   listens for 300 ms, sends only the `0xAA` firmware version query (and `0xAB` identity with `--identity`) and prints
@@ -98,6 +110,14 @@ Packages: `opcom-j2534-driver-windows-x86.zip`, `opcom-j2534-driver-windows-x64.
   05.00 one from its own folder), copy `opcom.ini` to `/etc/opcom/opcom.ini` or set `OPCOM_DRIVER_CONFIG`, set `COM=` to
   the cable (`ls /dev/serial/by-id/`), and install `99-opcom.rules` for the latency timer and port access. The rule matches `0403:6001` only. A cable with another
   ID needs its own line in the rules file.
+- Linux D2XX (optional, not validated on hardware): use the `opcom-j2534-driver-d2xx-linux-*.zip` package (or build
+  with `make D2XX=1`), install FTDI's `libftd2xx.so` (the loader tries `libftd2xx.so`, then `libftd2xx.so.1`), and set
+  `Transport=d2xx`. Use the D2XX package or the default one on a machine, not both: they contain the same file names. The FTDI library is not in this repository and
+  is not bundled. The same transport code serves Windows, so the two platforms share one implementation.
+- Linux, cable on `ftdi_sio` (optional, not validated on hardware): a package built with `FTDI_SIO_4F50=1` (see
+  `tools/package_unix.sh`) also ships `99-opcom-4f50.rules`, which binds the V2 cable (`0403:4F50`) to `ftdi_sio` so it
+  appears as a serial port. Use it or D2XX for a given cable, not both: while `ftdi_sio` holds the cable, D2XX cannot
+  open it.
 
 Settings are described in [opcom.ini](opcom.ini). Logs are off by default (`[logging] Enabled=1`); the frames log then holds every command and reply, and `BusFrames=1` also holds the raw payload of every received bus frame (off by default: one file write per frame).
 
@@ -130,7 +150,19 @@ docker build -f Dockerfile.unix --target export \
 # Inside a Linux build environment
 make test                 # unit tests, then tests/run_tests.py against the built libraries
 make test COVERAGE=1      # instrumented, then report with gcovr
+make test D2XX=1          # also builds the D2XX transport; d2xx_test runs against tests/fake_ftd2xx.c
 ```
+
+`D2XX=1` is off by default on both platforms. With it, the build includes the FTDI D2XX transport
+(`platform/d2xx.cpp`), which loads FTDI's library at run time and has no link-time dependency on it. Without it,
+`Transport=d2xx` is refused with "not built into this driver". `WINUSB=1` (Windows only, also off by default) builds
+`Transport=winusb`, which opens the cable through `winusb.dll` and `setupapi.dll` loaded at run time. It needs a WinUSB
+driver bound to the cable through an INF that declares the interface GUID in `platform/winusb.cpp`. The test package is
+`packaging/winusb/` (INF, catalog script, install and uninstall scripts): it is signed with a self-signed test certificate,
+not a Microsoft or FTDI signature, and its install trusts that certificate machine-wide. On the bench (one cable, one PC), the driver DLL
+(`opcom64.dll`, `WINUSB=1`) opens the cable, reads its firmware version and closes it, and the probe (`opcom-probe --transport winusb`) reads the firmware version over this path. Closing the device clears the cable's DTR and RTS lines, so the LED goes off after a session; before that change the LED stayed on and the next open could go unanswered until a replug. A vehicle over WinUSB and transmit over WinUSB have not been run. The FT232R protocol it uses (`platform/ftdi_usb.cpp`) is
+built everywhere and covered by the host tests. The Linux package adds `99-opcom-4f50.rules` only when
+built with `FTDI_SIO_4F50=1`; see the Linux notes under Install and configure.
 
 The tests are of three kinds, and none touches hardware:
 

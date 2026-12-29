@@ -63,7 +63,21 @@ CFLAGS += -O2
 CXXFLAGS += -O2
 endif
 
-PLATFORM_COMMON := platform/common.cpp
+# D2XX=1 builds the FTDI D2XX transport (Transport=d2xx) for Windows and Linux. The library is loaded
+# at run time, so the default build has no FTDI dependency and the transport refuses to open. Off by default.
+D2XX ?= 0
+ifeq ($(D2XX),1)
+CPPFLAGS += -DOPCOM_D2XX=1
+endif
+
+# WINUSB=1 builds the WinUSB transport (Transport=winusb) for Windows. Off by default. The FT232R protocol
+# (platform/ftdi_usb.cpp) is built everywhere so host tests run it on Linux.
+WINUSB ?= 0
+ifeq ($(WINUSB),1)
+CPPFLAGS += -DOPCOM_WINUSB=1
+endif
+
+PLATFORM_COMMON := platform/common.cpp platform/d2xx.cpp platform/ftdi_usb.cpp
 ENGINE := driver/engine.cpp driver/isotp.cpp driver/settings.cpp opcom/protocol.cpp opcom/session.cpp
 CORE := driver/api.cpp driver/exports.cpp $(ENGINE) common/api_trace.cpp
 LEGACY := legacy/legacy.cpp legacy/exports.cpp legacy/backend.cpp legacy/dllmain.cpp common/api_trace.cpp
@@ -91,7 +105,7 @@ CPPFLAGS += -D__USE_MINGW_ANSI_STDIO=1
 LDFLAGS += -static -static-libgcc -static-libstdc++ -Wl,--no-insert-timestamp
 LDFLAGS += -Wl,--major-subsystem-version,$(SUBSYSTEM_VERSION)
 LDFLAGS += -Wl,--subsystem,windows
-PLATFORM := platform/windows.cpp
+PLATFORM := platform/windows.cpp platform/winusb.cpp
 LDLIBS += -lws2_32 -lshell32
 NATIVE_LIB := $(BUILD_DIR)/opcom$(WIN_BITS).dll
 LEGACY_LIB := $(BUILD_DIR)/odc404$(WIN_BITS).dll
@@ -200,9 +214,27 @@ $(UNIT_TEST): $(UNIT_OBJECTS)
 	$(CXX) $(LDFLAGS) -o "$@" $^ $(LDLIBS)
 HOST_TESTS := $(UNIT_TEST) $(BUILD_DIR)/tests/abi0404.o $(BUILD_DIR)/tests/abi0500.o
 LIBRARY_ARGS = --native "$(abspath $(NATIVE_LIB))" --legacy "$(abspath $(LEGACY_LIB))"
+# D2XX=1 adds the D2XX transport's host tests. d2xx_test runs once with no FTDI library on the loader
+# path, then against tests/fake_ftd2xx.c, which stands in for libftd2xx.so.
+D2XX_HOST_TESTS :=
+D2XX_RUN :=
+ifeq ($(D2XX),1)
+D2XX_TEST := $(BUILD_DIR)/tests/d2xx_test
+FAKE_D2XX := $(BUILD_DIR)/tests/libftd2xx.so
+D2XX_TEST_OBJECTS := $(call objects,tests/d2xx_test.cpp $(PLATFORM_SOURCES))
+$(D2XX_TEST_OBJECTS): $(CONFIG_STAMP) Makefile
+$(D2XX_TEST): $(D2XX_TEST_OBJECTS)
+	$(CXX) $(LDFLAGS) -o "$@" $^ $(LDLIBS)
+$(FAKE_D2XX): tests/fake_ftd2xx.c
+	@mkdir -p "$(@D)"
+	$(CC) $(CPPFLAGS) -shared -fPIC -std=c11 -Wall -Wextra -Werror -O2 -o "$@" $<
+D2XX_HOST_TESTS := $(D2XX_TEST) $(FAKE_D2XX)
+D2XX_RUN = "$(D2XX_TEST)" missing && LD_LIBRARY_PATH="$(abspath $(BUILD_DIR)/tests)" "$(D2XX_TEST)" present
+endif
 
-test: all $(HOST_TESTS)
+test: all $(HOST_TESTS) $(D2XX_HOST_TESTS)
 	"$(UNIT_TEST)"
+	$(D2XX_RUN)
 	$(PYTHON) tests/run_tests.py $(LIBRARY_ARGS)
 	$(PYTHON) sim/test_sim.py
 	$(PYTHON) tools/test_app.py --target sim --native "$(abspath $(NATIVE_LIB))"
@@ -214,7 +246,7 @@ test:
 check-wincompat: all $(BUILD_DIR)/tests/abi0404.o $(BUILD_DIR)/tests/abi0500.o
 	$(PYTHON) tools/check_wincompat.py --arch $(WIN_ARCH) "$(BUILD_DIR)"
 package: check-wincompat
-	$(PYTHON) tools/package.py --arch $(WIN_ARCH) "$(BUILD_DIR)"
+	$(PYTHON) tools/package.py --arch $(WIN_ARCH) $(if $(filter 1,$(WINUSB)),--winusb) "$(BUILD_DIR)"
 endif
 
 # tools/opcom_probe.cpp: a read-only adapter probe. Not part of `all` or the release packages.

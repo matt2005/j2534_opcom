@@ -24,7 +24,8 @@ struct Settings {
     bool allowTransmit;
     // Microseconds between the bytes of a frame; the cable needs them in separate writes.
     unsigned byteGapUs;
-    // Transport=d2xx: the FTDI latency timer in milliseconds, 1 to 255.
+    // Transport=d2xx and Transport=winusb: the FTDI latency timer in milliseconds, 1 to 255. D2xxSerial is the
+    // cable's serial for both transports.
     unsigned d2xxLatencyMs;
     // [logging] BusFrames: also write the raw payload of every received bus frame (0x91) to the frames log.
     bool logBusFrames;
