@@ -11,9 +11,13 @@ FTDI cable, bus timing or a vehicle behaves that way. See [bring-up.md](docs/bri
 | --- | --- | --- |
 | J2534-1 API | 05.00 and 04.04 | The 04.04 library loads the 05.00 one and translates. |
 | Windows | x86 and x64 packages | `install.cmd` (32-bit) and `install-x64.cmd` (64-bit) from an administrator prompt. |
-| Linux | x64, armhf and arm64 packages | Copy the `.so` files, set the config path, and install the udev rule for port access and latency. |
+| Linux | x64, armhf and arm64 packages | Copy the `.so` files, set the config path, and install the udev rule for port access and latency. Not validated on hardware: the code is inferred from the Windows build and has only run in host tests. |
 | macOS | Not built or packaged | Platform code is inherited but not compiled. |
 | Adapter | OP-COM USB cable (PIC18F458 behind an FTDI bridge) | Firmware 1.99 is the version tested. |
+
+**Linux is not validated on hardware.** The Linux build has only been tested in host tests against the simulator. It has not
+been run against an OP-COM cable on Linux. The Linux code is inferred from the Windows version. D2XX is not available on
+Linux.
 
 ## Buses and protocols
 

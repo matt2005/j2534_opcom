@@ -1,7 +1,7 @@
 # OpCom J2534 driver
 
 A J2534 host driver for the OP-COM USB cable (PIC18F458 behind an FTDI serial bridge). It provides the SAE J2534-1
-**05.00** API and an adapter for the older **04.04** API, on Windows (x86 and x64) and Linux (x64, armhf, arm64). It is
+**05.00** API and an adapter for the older **04.04** API, on Windows (x86 and x64) and Linux (x64, armhf, arm64; not validated on hardware). It is
 built on the structure of the OpenDIAG J2534 driver.
 
 !!! warning "Run on a real adapter and a vehicle, reads only"
@@ -76,9 +76,13 @@ sends about 100 frames a second at the default byte gap, so it cannot make a 30 
 | Platform | Built | Run |
 | --- | --- | --- |
 | Windows x86 and x64 | Docker, reproducible packages with XP and Windows 7 import checks | Not run in CI |
-| Linux x64, armhf, arm64 | Docker, reproducible packages | Host tests only |
+| Linux x64, armhf, arm64 | Docker, reproducible packages | Host tests only. Not validated on hardware |
 | Simulator | Linux, in `make test` | Yes, against the sim |
 | Live adapter | Windows x64, one OP-COM USB V2 cable (firmware 1.99) | Bench and vehicle runs, reads only; see [Bench bring-up](bring-up.md). Nothing was transmitted onto a bus |
+
+!!! warning "Linux is not validated on hardware"
+    The Linux build has only been tested in host tests against the simulator. It has not been run against an OP-COM cable
+    on Linux. The Linux code is inferred from the Windows version. D2XX is not available on Linux.
 
 !!! danger "Caution: receive rate"
     The adapter cannot be relied on to receive more than about 300 frames per second on HS-CAN. Above that it damages its

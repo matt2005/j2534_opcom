@@ -2,7 +2,7 @@
 
 A J2534 host driver for the OP-COM USB cable (PIC18F458 behind an FTDI serial bridge). It provides the
 SAE J2534-1 **05.00** API and an adapter for the older **04.04** API, on Windows (x86 and x64) and Linux (x64,
-armhf, arm64). It is built on the structure of the OpenDIAG J2534 driver (`opendiag-firmware/j2534_driver`).
+armhf, arm64; not validated on hardware). It is built on the structure of the OpenDIAG J2534 driver (`opendiag-firmware/j2534_driver`).
 
 > **Status: run against a real adapter and a vehicle, reads only.** One OP-COM USB cable (firmware 1.99) was run on the
 > bench and on one running vehicle. The driver receives bus traffic on HS-CAN, MS-CAN and single-wire CAN. Nothing has
@@ -10,6 +10,11 @@ armhf, arm64). It is built on the structure of the OpenDIAG J2534 driver (`opend
 > adapter's wire protocol comes from research (decompiled PC application, firmware disassembly, a simulator and a Python
 > model). Several details are unverified. See [docs/opcom-protocol.md](docs/opcom-protocol.md) for each item and its
 > evidence, and [docs/bring-up.md](docs/bring-up.md) for the bench and vehicle results and the stages still open.
+
+> [!NOTE]
+> **Linux is not validated on hardware.** The Linux build has only been tested in host tests against the simulator. It has
+> not been run against an OP-COM cable on Linux. The Linux code is inferred from the Windows version. D2XX is not
+> available on Linux.
 
 > [!WARNING]
 > **No warranty. Use at your own risk.** This software is provided as-is, and everything it does to a vehicle is your
@@ -89,7 +94,7 @@ Packages: `opcom-j2534-driver-windows-x86.zip`, `opcom-j2534-driver-windows-x64.
 - Frame writing: the cable rejects a frame whose bytes arrive back to back, so the driver (and the probe) write each frame
   one byte at a time with `ByteGapUs` microseconds between bytes (`[opcom]`, default 500, range 0 to 5000, all transports).
   A 14-byte frame costs about 7 ms at the default. Measured on one cable only; see `docs/opcom-protocol.md`.
-- Linux: copy `libopcom.so` and `libopcom0404.so` somewhere the application can load them (the 04.04 library loads the
+- Linux (not validated on hardware): copy `libopcom.so` and `libopcom0404.so` somewhere the application can load them (the 04.04 library loads the
   05.00 one from its own folder), copy `opcom.ini` to `/etc/opcom/opcom.ini` or set `OPCOM_DRIVER_CONFIG`, set `COM=` to
   the cable (`ls /dev/serial/by-id/`), and install `99-opcom.rules` for the latency timer and port access. The rule matches `0403:6001` only. A cable with another
   ID needs its own line in the rules file.

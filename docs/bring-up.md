@@ -119,7 +119,7 @@ original software.
 
 | Check | How | Settles |
 | --- | --- | --- |
-| Port and rate | Open the port at 500000 baud, run `PassThruOpen` | the rate and the stock FTDI driver on Windows and Linux |
+| Port and rate | Open the port at 500000 baud, run `PassThruOpen` | the rate and the stock FTDI driver on Windows and Linux (Linux not yet run on hardware) |
 | Init replies | The trace should show every reply of the init sequence with the first byte `40 + command` | C8, version |
 | Framing | Answered for `length` on the bench (see opcom-protocol.md); the `payload` form has no hardware support | **C9** (settled) |
 | Round trip time | Time `PassThruOpen` init commands at latency timer 1 ms and 16 ms | D4 |
