@@ -1,0 +1,219 @@
+name: OpCom J2534 driver
+
+on:
+  push:
+    branches: [main, dev]
+    tags: ["v*.*.*"]
+  pull_request:
+    branches: [main, dev]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: driver-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# CI never opens a serial port. Every test here runs against a software peer (sim/opcom_sim.py)
+# that follows docs/opcom-protocol.md, so a green run says the driver matches that document, not
+# that it works with an adapter, a cable or a vehicle.
+jobs:
+  driver-windows:
+    name: Test and build driver (Windows)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # Builds the 32-bit and 64-bit packages. The script builds each twice from a clean tree and
+      # fails if the two ZIPs differ. The Windows DLLs are checked statically, not run.
+      - name: Test and build driver packages
+        run: |
+          mkdir -p build/docker
+          docker compose --progress plain run --rm --build -T opcom-driver
+
+      - name: Verify driver packages
+        run: |
+          verification_root=$(mktemp -d)
+          trap 'rm -rf -- "$verification_root"' EXIT
+          for arch in x86 x64; do
+            verification_dir="$verification_root/$arch"
+            unzip "build/docker/opcom-j2534-driver-windows-$arch.zip" -d "$verification_dir"
+            (cd "$verification_dir" && sha256sum --check SHA256SUMS)
+          done
+
+      - name: Upload 32-bit driver package
+        uses: actions/upload-artifact@v7
+        with:
+          name: opcom-j2534-driver-windows-x86.zip
+          path: build/docker/opcom-j2534-driver-windows-x86.zip
+          archive: false
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload 64-bit driver package
+        uses: actions/upload-artifact@v7
+        with:
+          name: opcom-j2534-driver-windows-x64.zip
+          path: build/docker/opcom-j2534-driver-windows-x64.zip
+          archive: false
+          if-no-files-found: error
+          retention-days: 30
+
+  # Linux libraries for x64, armhf and arm64, built in Docker. The x64 build runs the host tests.
+  # armhf and arm64 are compiled and linked only: their binaries are not run.
+  driver-linux:
+    name: Test and build driver (Linux)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Build and test in Docker
+        run: |
+          docker build -f Dockerfile.unix --target export \
+            --build-arg SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" \
+            --output type=local,dest=build/dist/unix .
+
+      # The export directories are named by the Docker target (x86_64); the release names use x64.
+      - name: Collect each architecture ZIP
+        run: |
+          for pair in x64:x86_64 armhf:armhf arm64:arm64; do
+            name=${pair%%:*}
+            arch=${pair##*:}
+            cp "build/dist/unix/linux-$arch/opcom-j2534-linux-$arch.zip" "build/dist/opcom-j2534-driver-linux-$name.zip"
+          done
+
+      - name: Verify driver packages
+        run: |
+          shopt -s nullglob
+          verification_root=$(mktemp -d)
+          trap 'rm -rf -- "$verification_root"' EXIT
+          packages=(build/dist/opcom-j2534-driver-linux-*.zip)
+          if (( ${#packages[@]} != 3 )); then
+            echo "Expected three Linux driver zips, found ${#packages[@]}" >&2
+            exit 1
+          fi
+          for package in "${packages[@]}"; do
+            verification_dir="$verification_root/$(basename "$package" .zip)"
+            unzip "$package" -d "$verification_dir"
+            (cd "$verification_dir" && sha256sum --check SHA256SUMS)
+          done
+
+      - name: Upload x64 driver package
+        uses: actions/upload-artifact@v7
+        with:
+          name: opcom-j2534-driver-linux-x64.zip
+          path: build/dist/opcom-j2534-driver-linux-x64.zip
+          archive: false
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload armhf driver package
+        uses: actions/upload-artifact@v7
+        with:
+          name: opcom-j2534-driver-linux-armhf.zip
+          path: build/dist/opcom-j2534-driver-linux-armhf.zip
+          archive: false
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload arm64 driver package
+        uses: actions/upload-artifact@v7
+        with:
+          name: opcom-j2534-driver-linux-arm64.zip
+          path: build/dist/opcom-j2534-driver-linux-arm64.zip
+          archive: false
+          if-no-files-found: error
+          retention-days: 30
+
+  # Line coverage of the host-testable sources. GCC 14 and gcovr 7.0 are pinned because line
+  # counts differ between GCC majors. The workspace bar is 95%; a change that lowers the total
+  # needs a note in its pull request saying which lines are missing and why.
+  coverage:
+    name: Host tests and line coverage
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CC: gcc-14
+      CXX: g++-14
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Install coverage tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential python3 python3-venv gcc-14 g++-14
+          sudo update-alternatives --install /usr/bin/gcov gcov /usr/bin/gcov-14 140
+          python3 -m venv "$RUNNER_TEMP/gcovr-venv"
+          "$RUNNER_TEMP/gcovr-venv/bin/pip" install gcovr==7.0
+          echo "$RUNNER_TEMP/gcovr-venv/bin" >> "$GITHUB_PATH"
+
+      # The gate covers the sources written for this driver. The 95% target is not met yet (it was
+      # 94.3% when this was written, with the concurrent-call guards in driver/exports.cpp and the
+      # session failure paths uncovered), so the job fails below 90% and the shortfall is visible.
+      # The sources inherited from the OpenDIAG driver (legacy, platform, common) are reported
+      # only: their tests live in that repository and have not been ported.
+      - name: Coverage
+        run: |
+          gcov --version | head -n 1
+          make test COVERAGE=1
+          gcovr --root . --print-summary --gcov-executable gcov-14 --fail-under-line 90 \
+            --filter 'driver/' --filter 'opcom/' build/linux/release
+          gcovr --root . --print-summary --gcov-executable gcov-14 \
+            --filter 'common/' --filter 'legacy/' --filter 'platform/' build/linux/release
+
+  release:
+    name: Publish GitHub Release
+    needs: [driver-windows, driver-linux]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Download verified driver packages
+        uses: actions/download-artifact@v8
+        with:
+          pattern: opcom-j2534-driver-*.zip
+          path: dist
+          merge-multiple: true
+          skip-decompress: true
+
+      - name: Verify release packages
+        run: |
+          shopt -s nullglob
+          packages=(dist/opcom-j2534-driver-*.zip)
+          if (( ${#packages[@]} != 5 )); then
+            echo "Expected five driver zips (2 Windows, 3 Linux), found ${#packages[@]}" >&2
+            exit 1
+          fi
+          verification_root=$(mktemp -d)
+          trap 'rm -rf -- "$verification_root"' EXIT
+          for package in "${packages[@]}"; do
+            verification_dir="$verification_root/$(basename "$package" .zip)"
+            unzip "$package" -d "$verification_dir"
+            (cd "$verification_dir" && sha256sum --check SHA256SUMS)
+          done
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          shopt -s nullglob
+          packages=(dist/opcom-j2534-driver-*.zip)
+          # Releases stay prereleases until the bench stages in docs/bring-up.md are recorded.
+          gh release create "$RELEASE_TAG" "${packages[@]}" \
+            --verify-tag --generate-notes --title "$RELEASE_TAG" --prerelease

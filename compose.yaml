@@ -1,0 +1,24 @@
+services:
+  # Builds the 32-bit and 64-bit Windows driver packages. Add --arch x86 or --arch x64 after
+  # opcom-driver to build only one.
+  opcom-driver:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        OPCOM_CONFIG: ${OPCOM_CONFIG:-release}
+    platform: linux/amd64
+    init: true
+    entrypoint: ["bash", "tools/docker_build.sh"]
+    command: []
+    environment:
+      LANG: C.UTF-8
+      LC_ALL: C.UTF-8
+      TZ: UTC
+      SOURCE_DATE_EPOCH: ${SOURCE_DATE_EPOCH:-}
+    volumes:
+      - type: bind
+        source: ./build/docker
+        target: /output
+        bind:
+          create_host_path: false

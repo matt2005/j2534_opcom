@@ -1,0 +1,12 @@
+# OpCom J2534 driver: udev rules for the OP-COM cable's FTDI serial port (USB 0403:6001).
+# The VID and PID are the stock FT232R values and are not confirmed on the owner's cable.
+# Windows reports the OP-COM USB V2 seen during bring-up as 0403:4F50, which this rule does not
+# match. Add a rule for that ID only after lsusb and the ftdi_sio driver confirm it on Linux.
+# Install as /etc/udev/rules.d/99-opcom.rules, then: udevadm control --reload && udevadm trigger
+#
+# The driver's timing depends on replies not sitting in the FTDI driver. The default latency timer
+# is 16 ms; 1 ms is the research's recommendation (docs/opcom-protocol.md). The effect on this
+# driver is not measured.
+ACTION=="add", SUBSYSTEM=="usb-serial", DRIVER=="ftdi_sio", ATTRS{idVendor}=="0403", ATTRS{idProduct}=="6001", ATTR{latency_timer}="1"
+# Let members of dialout open the port without root.
+SUBSYSTEM=="tty", ATTRS{idVendor}=="0403", ATTRS{idProduct}=="6001", GROUP="dialout", MODE="0660"

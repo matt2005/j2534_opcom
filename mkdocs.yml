@@ -1,0 +1,41 @@
+site_name: OpCom J2534 driver
+
+# Read by Zensical, which builds a Material for MkDocs project from its mkdocs.yml unchanged. The
+# GitHub Pages URL (site_url) and the repository link (repo_url) are set once the repository is
+# published; the workflow in .github/workflows/docs.yml builds the site without them.
+docs_dir: docs
+# Zensical takes the output directory from here only.
+site_dir: build/github-site
+nav:
+  - Home: index.md
+  - Try it without hardware: simulator.md
+  - Test app: test-app.md
+  - Adapter protocol: opcom-protocol.md
+  - Bench bring-up: bring-up.md
+
+theme:
+  name: material
+  variant: classic         # the Material look; Zensical's default header hides the white logo
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      toggle: { icon: material/brightness-7, name: Dark mode }
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      toggle: { icon: material/brightness-4, name: Light mode }
+  features:
+    - navigation.instant
+    - navigation.top
+    - toc.follow
+    - search.highlight
+    - content.code.copy
+
+plugins:
+  - search
+
+markdown_extensions:
+  - admonition
+  - tables
+  - toc: { permalink: true }
+  - pymdownx.superfences
+  - pymdownx.highlight

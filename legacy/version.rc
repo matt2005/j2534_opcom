@@ -1,0 +1,29 @@
+#include <windows.h>
+#include "version.h"
+1 VERSIONINFO
+ FILEVERSION OPCOM_VERSION_FIELDS
+ PRODUCTVERSION OPCOM_VERSION_FIELDS
+ FILEOS VOS_NT_WINDOWS32
+ FILETYPE VFT_DLL
+BEGIN
+ BLOCK "StringFileInfo"
+ BEGIN
+  BLOCK "040904b0"
+  BEGIN
+   VALUE "CompanyName", "OpCom\0"
+   VALUE "FileDescription", "OpCom J2534-1 04.04 Pass-Thru DLL\0"
+   VALUE "FileVersion", OPCOM_VERSION_STRING "\0"
+   VALUE "ProductName", "OpCom\0"
+   VALUE "ProductVersion", OPCOM_VERSION_STRING "\0"
+#ifdef _WIN64
+   VALUE "OriginalFilename", "odc40464.dll\0"
+#else
+   VALUE "OriginalFilename", "odc40432.dll\0"
+#endif
+  END
+ END
+ BLOCK "VarFileInfo"
+ BEGIN
+  VALUE "Translation", 0x409, 1200
+ END
+END
