@@ -159,6 +159,8 @@
 #define FULL_DUPLEX 0x00000001UL
 #define DELETE_FROM_FUNCT_MSG_LOOKUP_TABLE 0x0000000DUL
 
+// Not defined by SAE J2534-1 05.00: Table 84 reserves 0x00008000 and up. These values come from the 04.04
+// header, and the driver still dispatches on them. A 05.00 application must not use them (SAE A.2.1).
 #define START_REPEAT_MESSAGE 0x00008004UL
 #define QUERY_REPEAT_MESSAGE 0x00008005UL
 #define STOP_REPEAT_MESSAGE 0x00008006UL

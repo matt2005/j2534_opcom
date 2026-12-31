@@ -22,7 +22,7 @@ it agrees with or conflicts with that research; see [Sources](#sources).
   firmware UART gives 500 kbaud only at 40 MHz; the clock is unchecked, item A6/A14). The PC application also probes
   115200 baud for an older USB board (decompile).
 - Buses (vendor table and community clone schematic; **traffic seen on all three on a running vehicle**, see Bus setup): HS-CAN OBD pins 6/14, MS-CAN 3/11,
-  SW/LS-CAN 1 (AU5790), K-line 7/15 through relays K2 to K8. Which relay each `0x81` record energises is open (B5, C2).
+  SW/LS-CAN 1 (AU5790), K-line 7/15 through relays K2 to K8. The `0x81` records write no port in the traced firmware path. The relays are set by the `0x20` selects and the `0x82` and `0x84` handlers (static trace, `opcom_firmware/fw170_analysis/CONTROL_COMMANDS_TRACE.md` in the Zafirab_canbus repo). Which relay each bus uses is open (B5).
 - Not available through the protocol as far as the sources show: SW-CAN 83.33 kbit/s, high-voltage wake-up (C5, C6),
   programming voltage, any 29-bit ID handling.
 - FTDI latency timer: default 16 ms. The research recommends 1 to 2 ms. Bench (50 open/connect cycles each): the median command round trip was 6 ms at 2 ms and at 1 ms, and 16 ms at 16 ms (D4, docs/bring-up.md).
@@ -76,9 +76,9 @@ the first argument byte, or, for a one-byte command, the frame checksum (model/s
 | `84 02` | `C4 02 00` | model/sim (rule); **hardware** (bench): `C4 02 00` |
 | `AB` | `EB` + id string (`OI123456-1234` seen, 14 bytes) | model/sim; **hardware** (bench, fw 1.99): the same string; depends on EEPROM |
 | `AA` | `EA <major> <minor BCD>`, FW 1.70 is `EA 01 70` | model/sim; **hardware** (bench): fw 1.99 answered `EA 01 99` |
-| `3E` | `7E 3F 00` | **hardware only** (sent first by the original OP-COM software); meaning unknown, not used by the driver |
+| `3E` | `7E 3F 00` | **hardware only** (sent first by the original OP-COM software); not used by the driver. Firmware (static): the reply is queued and no state changes; the `3F` byte is not traced |
 | `20 <pin>`, pin 03 07 08 12 | `60 <pin> 00` | model/sim, car-side effect unknown; **hardware** (bench): `20 22` gave `60 22 00` and `20 23` gave `60 23 00` (the HS-CAN setup pins, not in the list above), effect on the adapter unknown |
-| `81 <v>`, v 00 to 0A | `C1 <v> 00` | model/sim; **hardware** (bench): `81 02` gave `C1 02 00`; effect (bit timing, receive) not observed |
+| `81 <v>`, v 00 to 0A | `C1 <v> 00` | model/sim; **hardware** (bench): `81 02` gave `C1 02 00`; effect on the bus not observed. Firmware (static): cases 00 to 08 call the config-mode routine (CAN module to configuration mode, undone by `82 01`), and case 08 echoes the parameter bytes; no bit-timing write is traced |
 | other `81` (including fast-init frames) | `7F 81 12` | model/sim |
 | `82 02` | `C2 02 00` | model/sim; **hardware** (cable on a vehicle, bus silent): `C2 02 00` |
 | `82 01` | `C2 01 00` | **hardware** (cable on a vehicle with a silent bus): answered, not silent, so item C7 is settled for `82 01`. The simulator answers it too. |
@@ -112,6 +112,9 @@ There is no state query. The adapter's mode cannot be read back, so the driver r
 nine commands in the same order.
 
 ### Close, the LED, and what is not known (bench, 2026-12-29)
+
+**Status: deferred.** The LED work is not being pursued now. The DTR/RTS explanation below is a hypothesis, and the firmware
+side has not been traced to a pin. Reopen with the bench test in the gap plan (T9).
 
 Bench, one OP-COM USB V2 cable, firmware 1.99, one Windows 10 x64 PC, the WinUSB driver unless a row says otherwise:
 
@@ -147,27 +150,42 @@ CH-CAN, the fourth bus button (pins 12 and 13), is the one bus still unverified.
 
 ### The pattern in the three setups
 
-Every setup runs in three steps, in this order: **select, mode, timing**.
+Every setup runs in three steps, in this order: **select, mode, record**.
 
 | Step | HS-CAN | MS-CAN | LS-CAN |
 | --- | --- | --- | --- |
 | 1. Channel select, `20 <ch>` | `20 22`, then `20 23` | `20 22`, then `20 24` | `20 21` |
 | 2. Mode | `8E 01` | `8E 01` | `84 03` |
-| 3. Bit timing, `81 ...` | `81 02` (short form) | `81 08 02 35 01 01 01` | `81 08 04 3C 03 03 03` |
+| 3. Record, `81 ...` | `81 02` (short form) | `81 08 02 35 01 01 01` | `81 08 04 3C 03 03 03` |
 
 - HS and MS share `20 22` and differ in the second select (`23` against `24`). LS is a single select, `21`.
 - HS and MS use `8E 01`. LS uses `84 03` and no `8E`. The init sequence has already sent `8E 02` and `84 02`, so each
   bus setup changes one of those two values.
 - HS uses a short timing record. MS and LS use `81 08` followed by five bytes. A 250 kbit/s record, `81 08 01 14 01 01 01`,
   has the same shape and is not tied to a bus. The five bytes look like bit-timing parameters (the first is 01, 02, 04 for
-  250, 92.5 and 33.3 kbit/s) but they are not decoded: that needs the crystal frequency, which is unchecked (A6).
+  250, 92.5 and 33.3 kbit/s) but they are not decoded: that needs the crystal frequency, which is unchecked (A6). The firmware
+  trace (static) links the record to config mode and to nothing else on the traced path, so the label "bit timing" is the
+  host software's, not the firmware's (`opcom_firmware/fw170_analysis/CONTROL_COMMANDS_TRACE.md`, section 3).
 - What the firmware does with the selects (FW 1.70 model and simulator from the research): `20 21` sets the mode byte at
   `0xAB` to 4, `20 23` clears it to 0, `20 24` sets it to 1, and `20 22` leaves it alone. So the second select of HS and MS is the
   one that counts, and `20 22` is a no-op on that byte. The byte is not visible in any reply, and what it switches (the CAN
-  transceiver relays K6, K7 and K8 of the community schematic?) is not established (B5).
+  transceiver relays K6, K7 and K8 of the community schematic?) is not established (B5). Static trace of FW 1.70: on the first
+  phase path (AA = 0), the `82` handler reads AB and writes PORTB and PORTD by value. AB 0 sets RB0 and clears RB1, RB4, RB5 and RD7.
+  AB 1 is the same with RD7 set. AB 4 sets RB1, RB4 and RB5 and clears RB0 and RD7. Which relay those bits drive is not confirmed. The init sends `AC 01`, which sets AA to 1, so the driver's adapter runs the phase-1 path. The patterns for that path are in the table below.
 - Against that, the decompiled PC application sends `20 <pin>` with pins 03, 07, 08 and 12, which are K-line pins, and nothing
   in the sources shows it sending 21 to 24. The channel numbers come from the research's original driver, so whether `20 21` to
   `20 24` pick a CAN bus is supported by the vehicle runs (all three setups were accepted and each bus then delivered its own traffic), but which relay or transceiver they switch is not established. The same applies to which `81` record sets which rate (C2).
+
+Static trace of the port writes (FW 1.70, `CONTROL_COMMANDS_TRACE.md`, section 2). With the driver's `AC 01` the phase is 1. `82 01` writes these bits from the AB byte, before its mode change to normal:
+
+| AB (set by the select) | RB0 | RB1 | RB4 | RB5 | PORTC.3 | PORTD.0 | PORTE.0 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 0 (HS, `20 23`) | 1 | 0 | 0 | 0 | 1 | 1 | 1 |
+| 1 (MS, `20 24`) | 0 | 1 | 0 | 0 | 0 | 1 | 1 |
+| 2 | 1 | 1 | 0 | 0 | 0 | 0 | 0 |
+| 4 (LS, `20 21`) | 1 | 1 | 1 | 1 | 1 | 0 | 1 |
+
+`82 02` (configuration, used for the hardware filters) does not use AB. In phase 1 it sets RB0, RB1 and PORTE.0 and clears RB4, RB5, PORTC.3 and PORTD.0. Which relay or transceiver each bit drives is still not confirmed (B5).
 
 
 ## Filters and mode requests
@@ -273,8 +291,7 @@ it. Item ids are the research's open-item numbers.
   (`02 00 17 <addr> <cs>`, `03 00 44 05 <addr> <cs>`, `02 00 03 <addr> <cs>`). The firmware handlers `0x17` and `0x03`
   bit-bang the 5-baud address themselves. No handler copies the PC's bytes to the line, so no data path to the car has
   been found.
-- **Which pin drives the line (A1, A2, B4):** the community schematic says RA0 is K-RX and RA4 is K-TX. The firmware
-  writes RA0 and only reads RA4. Neither has been checked on a board, and the pin numbers depend on the package (B1).
+- **Which pin drives the line (A1, A2, B4):** TRISA is written once in the firmware, with `0x1C`: RA0 is an output and RA4 is an input for the whole run (static disassembly of 1.59 and 1.70, identical on this path; 1.99 assumed, not checked). The community schematic says RA0 is K-RX and RA4 is K-TX, which conflicts with the firmware on RA4 and on RA0's direction. The K-line handlers drive RA0, so RA0 is the likely line driver. None of this has been checked on a board, and the pin numbers depend on the package (B1).
 - **COM mode (K13):** the app has a raw-byte mode through the PC port (selectors 1 to 6). The settings path always returns
   selector 7, so that route is not confirmed.
 - **Pin select (`20 03/07/08/12`):** the replies are known. The car-side effect is not (A7, K9).
@@ -282,7 +299,7 @@ it. Item ids are the research's open-item numbers.
 Each of these needs a bench result before any driver code is written. The steps and their pass and fail results are in
 [bring-up.md](bring-up.md), stage 5.
 
-Firmware 1.33 to 1.45 and 1.59 are said to use the same protocol. The simulator addresses are mapped for 1.70 only.
+Firmware 1.59 and 1.70 are the same code except one word at 0x2420 (a version constant), so their K-line handlers match word for word. 1.99 is assumed to match; no 1.99 image has been analysed. 1.33 to 1.45 are not compared on this path. The simulator addresses are mapped for 1.70 only.
 The driver never sends the bootloader protocol, and flashing the adapter is out of scope.
 
 ## Sources
@@ -303,7 +320,7 @@ firmware 1.99):
 | Item | Result |
 | --- | --- |
 | C1 receive ID byte order | **settled: big endian**, 11-bit IDs, on all three buses |
-| C2 bit timing per bus | **supported, not proven**: each setup was accepted and gave steady-period traffic; the rates were not measured on a scope |
+| C2 bit rate per bus | **open**: receive is verified on all three buses (steady-period traffic). The rate is not proven and was not measured on a scope. The firmware trace (static) found no CAN bit-timing register write, so the source of each rate is not yet known; indirect writes are not yet checked |
 | C3 two-byte `81` payloads | `81 02` is answered `C1 02 00` and HS-CAN runs at 500 kbit/s traffic; the record's meaning is not decoded |
 | C7 `82 01` reply | **settled**: `C2 01 00` (and `82 02` `C2 02 00`, `82 03` `C2 03 00`) |
 | C8 two-byte echo rule | **settled** for the init and setup commands: every reply is `0x40 + command` with the argument echoed |
@@ -324,16 +341,16 @@ means the driver returns the error in the last column and does nothing else.
 | 0x01 | GET_CONFIG | Supported for the parameters in the settings table | `ERR_IOCTL_PARAM_ID_NOT_SUPPORTED` | yes |
 | 0x02 | SET_CONFIG | Supported for the parameters in the settings table | `ERR_IOCTL_VALUE_NOT_SUPPORTED` | yes |
 | 0x03 | READ_PIN_VOLTAGE (05.00 name; READ_VBATT in 04.04) | Refused on the device: the cable cannot measure voltages. On a channel handle it returns `ERR_INVALID_DEVICE_ID`, because the ID targets the device | `ERR_NOT_SUPPORTED` (device) | yes (new) |
-| 0x04 | FIVE_BAUD_INIT | Refused: K-line is Phase 2 (bench-gated) | `ERR_NOT_SUPPORTED` | yes |
-| 0x05 | FAST_INIT | Refused: K-line is Phase 2 (bench-gated) | `ERR_NOT_SUPPORTED` | yes (new) |
+| 0x04 | FIVE_BAUD_INIT | Refused. SAE 7.4.5 applies it only to ISO 9141 and ISO 14230 channels. K-line is Phase 2 (bench-gated) | `ERR_IOCTL_ID_NOT_SUPPORTED` on CAN; `ERR_NOT_SUPPORTED` on K-line | yes |
+| 0x05 | FAST_INIT | Refused. SAE 7.4.5 applies it only to ISO 9141 and ISO 14230 channels. K-line is Phase 2 (bench-gated) | `ERR_IOCTL_ID_NOT_SUPPORTED` on CAN; `ERR_NOT_SUPPORTED` on K-line | yes (new) |
 | 0x07 | CLEAR_TX_QUEUE | Removes this channel's queued raw frames | none | yes |
 | 0x08 | CLEAR_RX_QUEUE | Clears this channel's receive queue and the overflow flag | none | yes |
 | 0x09 | CLEAR_PERIODIC_MSGS | Supported on CAN; refused on ISO 15765 channels | `ERR_IOCTL_ID_NOT_SUPPORTED` on ISO 15765 | yes (CAN and ISO 15765) |
-| 0x0A | CLEAR_MSG_FILTERS | Clears the host filters on CAN; refused on ISO 15765 channels. The adapter's hardware filter is set at connect and is **not** reset here (see the open item below) | `ERR_IOCTL_ID_NOT_SUPPORTED` on ISO 15765 | yes |
+| 0x0A | CLEAR_MSG_FILTERS | Clears the host filters on CAN; refused on ISO 15765 channels. The adapter's hardware filter is set at connect and is **not** reset here. SAE 7.4.10 does not require it to change (see the note below) | `ERR_IOCTL_ID_NOT_SUPPORTED` on ISO 15765 | yes |
 | 0x0B | CLEAR_FUNCT_MSG_LOOKUP_TABLE | Refused: no functional lookup table on the cable | `ERR_IOCTL_ID_NOT_SUPPORTED` | no |
 | 0x0C | ADD_TO_FUNCT_MSG_LOOKUP_TABLE | Refused | `ERR_IOCTL_ID_NOT_SUPPORTED` | yes (new) |
 | 0x0D | DELETE_FROM_FUNCT_MSG_LOOKUP_TABLE | Refused | `ERR_IOCTL_ID_NOT_SUPPORTED` | yes (new) |
-| 0x0E | READ_PROG_VOLTAGE | Refused: the protocol has no programming voltage | `ERR_NOT_SUPPORTED` (device target) | yes |
+| 0x0E | READ_PROG_VOLTAGE | Returns 0, as SAE 7.4.4 requires when no programming voltage is set. The adapter has none, since `PassThruSetProgrammingVoltage` is refused | `STATUS_NOERROR` with 0; `ERR_NULL_PARAMETER` for a NULL output | yes |
 | 0x0F | BUS_ON | Accepted as a no-op: the bus is live from connect | none | yes |
 | 0x8004 | START_REPEAT_MESSAGE | Refused: no repeat messages on the cable | `ERR_NOT_SUPPORTED` | yes (new) |
 | 0x8005 | QUERY_REPEAT_MESSAGE | Refused | `ERR_NOT_SUPPORTED` | no |
@@ -341,10 +358,9 @@ means the driver returns the error in the last column and does nothing else.
 | 0x800C | GET_DEVICE_INFO | Reports `CAN` and `ISO15765` as supported, and repeat messages as 0 | none | yes |
 | 0x800D | GET_PROTOCOL_INFO | Protocol parameters for the supported protocols | none | yes |
 
-**Open item (CLEAR_MSG_FILTERS).** The driver clears the host-side filters and leaves the hardware filter as it was
-set at connect. Whether J2534-1 requires the hardware side to change as well has not been checked against the
-standard. Check the SAE J2534-1 05.00 standard (not in this repository) before changing the behaviour; until then the hardware filter stays
-as `HwFilterIds` sets it.
+**CLEAR_MSG_FILTERS (checked against SAE J2534-1 05.00, 7.4.10).** The spec says no message enters the receive queue
+after the clear until a PASS_FILTER is added. The driver meets that at the host: `Engine::passes()` with an empty filter
+list delivers nothing. The spec does not require the hardware filter to change, so it stays as `HwFilterIds` sets it.
 
 **Default HS-CAN hardware filter.** Kept as `7E8` to `7ED`. The adapter has six filters, so the OBD
 response range `7E8` to `7EF` does not fit. `7EE` and `7EF` are therefore not received unless `HwFilterIds` lists them.

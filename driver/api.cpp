@@ -688,7 +688,8 @@ static J2534_LONG discoveryIoctl(J2534_ULONG target, J2534_ULONG operation, void
         }
         if (protocolKnown &&
             (parameter.Parameter == MAX_REPEAT_MESSAGING || parameter.Parameter == MAX_REPEAT_MESSAGING_LENGTH)) {
-            // Repeat messages are reported as supported with a limit of zero: there are none.
+            // MAX_REPEAT_MESSAGING is the 04.04 START_REPEAT_MESSAGE limit (0x8004, refused in PassThruIoctl),
+            // so zero is the true figure. PassThruStartPeriodicMsg (SAE 7.3.12) is a separate feature, not reported here.
             parameter.Supported = 1;
             parameter.Value = 0;
         }
@@ -704,7 +705,20 @@ J2534_LONG PassThruIoctl(J2534_ULONG target, J2534_ULONG id, void *input, void *
     if (id == GET_DEVICE_INFO || id == GET_PROTOCOL_INFO) {
         return discoveryIoctl(target, id, input, output);
     }
-    if (id == READ_PIN_VOLTAGE || id == READ_PROG_VOLTAGE) {
+    if (id == READ_PROG_VOLTAGE) {
+        status = checkDevice(target);
+        if (status) {
+            return status;
+        }
+        if (!output) {
+            return ERR_NULL_PARAMETER;
+        }
+        // SAE 7.4.4: with no programming voltage set, the commanded voltage is zero. The adapter has no
+        // programming voltage (PassThruSetProgrammingVoltage is refused), so zero is always the answer.
+        *static_cast<J2534_ULONG *>(output) = 0;
+        return STATUS_NOERROR;
+    }
+    if (id == READ_PIN_VOLTAGE) {
         status = checkDevice(target);
         if (status) {
             return status;
@@ -727,6 +741,10 @@ J2534_LONG PassThruIoctl(J2534_ULONG target, J2534_ULONG id, void *input, void *
         return configureChannelIoctl(target, id, input, output);
     case FIVE_BAUD_INIT:
     case FAST_INIT:
+        // SAE 7.4.5: these apply only to ISO 9141 and ISO 14230 channels.
+        if (protocol != ISO9141 && protocol != ISO14230) {
+            return ERR_IOCTL_ID_NOT_SUPPORTED;
+        }
         // The adapter's K-line path is not understood; see docs/opcom-protocol.md.
         return ERR_NOT_SUPPORTED;
     case ADD_TO_FUNCT_MSG_LOOKUP_TABLE:

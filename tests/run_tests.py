@@ -693,7 +693,7 @@ class CanTests(NativeCase):
         self.assertEqual(self.lib.PassThruIoctl(self.device, 0x03, None, byref(c_uint32())), ERR_NOT_SUPPORTED)
         self.assertEqual(self.lib.PassThruIoctl(channel, 0x03, None, byref(c_uint32())), ERR_INVALID_DEVICE_ID)
         refused = [
-            (0x05, ERR_NOT_SUPPORTED),           # FAST_INIT, K-line only
+            (0x05, ERR_IOCTL_ID_NOT_SUPPORTED),  # FAST_INIT on a CAN channel (SAE 7.4.5)
             (0x0C, ERR_IOCTL_ID_NOT_SUPPORTED),  # ADD_TO_FUNCT_MSG_LOOKUP_TABLE
             (0x0D, ERR_IOCTL_ID_NOT_SUPPORTED),  # DELETE_FROM_FUNCT_MSG_LOOKUP_TABLE
             (0x8004, ERR_NOT_SUPPORTED),         # START_REPEAT_MESSAGE
@@ -713,9 +713,11 @@ class CanTests(NativeCase):
         config[0].Parameter = 0x7777
         self.assertEqual(self.lib.PassThruIoctl(channel, GET_CONFIG, byref(listing), None),
                          ERR_IOCTL_PARAM_ID_NOT_SUPPORTED)
-        self.assertEqual(self.lib.PassThruIoctl(channel, FIVE_BAUD_INIT, None, None), ERR_NOT_SUPPORTED)
-        self.assertEqual(self.lib.PassThruIoctl(self.device, READ_PROG_VOLTAGE, None, byref(c_uint32())),
-                         ERR_NOT_SUPPORTED)
+        self.assertEqual(self.lib.PassThruIoctl(channel, FIVE_BAUD_INIT, None, None), ERR_IOCTL_ID_NOT_SUPPORTED)
+        prog = c_uint32(0xFFFF)
+        self.assertEqual(self.lib.PassThruIoctl(self.device, READ_PROG_VOLTAGE, None, byref(prog)), OK)
+        self.assertEqual(prog.value, 0)
+        self.assertEqual(self.lib.PassThruIoctl(self.device, READ_PROG_VOLTAGE, None, None), ERR_NULL_PARAMETER)
         pin = (c_uint32 * 1)(6)
         self.assertEqual(self.lib.PassThruSetProgrammingVoltage(self.device, Resource(1, 1, pin), 12000),
                          ERR_PIN_NOT_SUPPORTED)

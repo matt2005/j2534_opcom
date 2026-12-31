@@ -84,7 +84,7 @@ std::vector<Bytes> initSequence();
 // Which bus the adapter is set to. HS-CAN, MS-CAN and single-wire CAN have been seen receiving steady traffic on a
 // vehicle (docs/opcom-protocol.md, Bus setup). Their bit timing is still not proven (item C2).
 enum Bus { BusHighSpeed, BusMediumSpeed, BusSingleWire };
-// The command sequence that selects a bus and its bit timing.
+// The command sequence that selects a bus and sends its 0x81 record. The record's bit-rate effect is not proven (item C2).
 std::vector<Bytes> busSetup(Bus bus);
 // The J2534 DATA_RATE of a bus: 500000, 95200 and 33333.
 unsigned busDataRate(Bus bus);

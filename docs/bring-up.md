@@ -88,7 +88,7 @@ Five runs at 1 ms, six at 2 ms and two at 16 ms were repeatable. A slow tail (a 
 ### Reception on the vehicle (reads only)
 
 - **HS-CAN:** with no `82 02`, `83` and `82 01` sequence, 0 frames in 170 s (and a filter of IDs the car does not send gave none either). Receiving needs the sequence. The first frame ever received was ID `120`.
-- **MS-CAN** (pins 3 and 11, 95200 baud) and **single-wire CAN** (pin 1, 33333 baud), verified for receive: both accepted (`60 22 00`, `60 24 00`, `CE 01 00`, `C1 08 00`; `60 21 00`, `C4 03 00`, `C1 08 00`) and each delivered steady-period traffic, about 63 and 65 frames per second, 30 and 31 IDs, in four 30 s runs with the adapter staying up. C2 (bit timing) is supported, not proven.
+- **MS-CAN** (pins 3 and 11, 95200 baud) and **single-wire CAN** (pin 1, 33333 baud), verified for receive: both accepted (`60 22 00`, `60 24 00`, `CE 01 00`, `C1 08 00`; `60 21 00`, `C4 03 00`, `C1 08 00`) and each delivered steady-period traffic, about 63 and 65 frames per second, 30 and 31 IDs, in four 30 s runs with the adapter staying up. C2 (bit rate) is open: receive is verified, and the rate is not proven.
 - **IDs:** the raw `91` payloads (`BusFrames=1`, about 3700 frames) are always `91 00 00 <id hi> <id lo> <dlc> <data>`: 11-bit, big endian, DLC 1 to 8 (C1 settled). No 29-bit ID was seen.
 
 ### Receive-rate limit (vehicle, HS-CAN)
@@ -117,8 +117,8 @@ A lock-up means no byte at all for any command, `AA` included, until the cable i
 - The cause of the lock-up; other cables and firmware versions; a soak longer than 150 s; the 32-bit DLL against the cable.
 - `3E` / `7E 3F 00` (meaning unknown), the single `AB` miss, and the one `7F 7F xx` report in the ignition run (cause unknown).
 - The adapter's mode cannot be read back, so the init sequence and bus setup are sent every time.
-- The LED: what it signals, which cable line drives it, and whether the `82 02` sent on disconnect is answered. The
-  close change is the working fix for the LED staying on; it is one cable on one PC. See
+- The LED (deferred): what it signals, which cable line drives it, and whether the `82 02` sent on disconnect is answered.
+  The close change is the working fix for the LED staying on; it is one cable on one PC. See
   [opcom-protocol.md](opcom-protocol.md), Close, the LED, and what is not known.
 
 
