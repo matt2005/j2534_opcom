@@ -74,15 +74,15 @@ the first argument byte, or, for a one-byte command, the frame checksum (model/s
 | `AC 01` | `EC 01 00` | model/sim (rule); **hardware** (bench): `EC 01 00` |
 | `8E 02` | `CE 02 00` | model/sim (rule); **hardware** (bench): `CE 02 00`; `8E 01` gave `CE 01 00` |
 | `84 02` | `C4 02 00` | model/sim (rule); **hardware** (bench): `C4 02 00` |
-| `AB` | `EB` + id string (`OI123456-1234` seen, 14 bytes) | model/sim; **hardware** (bench, fw 1.99): the same string; depends on EEPROM |
+| `AB` | `EB` + id string (`OI123456-1234` seen, 14 bytes) | model/sim; **hardware** (bench, fw 1.99): the same string; the firmware's source of the string is not traced |
 | `AA` | `EA <major> <minor BCD>`, FW 1.70 is `EA 01 70` | model/sim; **hardware** (bench): fw 1.99 answered `EA 01 99` |
-| `3E` | `7E 3F 00` | **hardware only** (sent first by the original OP-COM software); not used by the driver. Firmware (static): the reply is queued and no state changes; the `3F` byte is not traced |
-| `20 <pin>`, pin 03 07 08 12 | `60 <pin> 00` | model/sim, car-side effect unknown; **hardware** (bench): `20 22` gave `60 22 00` and `20 23` gave `60 23 00` (the HS-CAN setup pins, not in the list above), effect on the adapter unknown |
+| `3E` | `7E 3F 00` | **hardware only** (sent first by the original OP-COM software); not used by the driver. Firmware (static): the reply is queued and no state changes; the `3F` byte is the frame checksum (byte 3), and the reply copies it |
+| `20 <pin>`, pin 03 07 08 12 | `60 <pin> 00` | model/sim, car-side effect unknown; **hardware** (bench): `20 22` gave `60 22 00` and `20 23` gave `60 23 00` (the HS-CAN setup pins, not in the list above), `20 22` has no effect on the adapter (reply only), and `20 23` clears its bus-select byte (firmware) |
 | `81 <v>`, v 00 to 0A | `C1 <v> 00` | model/sim; **hardware** (bench): `81 02` gave `C1 02 00`; effect on the bus not observed. Firmware (static): cases 00 to 08 call the config-mode routine (CAN module to configuration mode, undone by `82 01`), and case 08 echoes the parameter bytes; no bit-timing write is traced |
 | other `81` (including fast-init frames) | `7F 81 12` | model/sim |
 | `82 02` | `C2 02 00` | model/sim; **hardware** (cable on a vehicle, bus silent): `C2 02 00` |
-| `82 01` | `C2 01 00` | **hardware** (cable on a vehicle with a silent bus): answered, not silent, so item C7 is settled for `82 01`. The simulator answers it too. |
-| `82 03` | `C2 03 00` | **hardware** (bench, no bus, fw 1.99): loopback mode, answered, the adapter kept answering. The simulator answers it too. |
+| `82 01` | `C2 01 00` | **hardware** (cable on a vehicle with a silent bus): answered, not silent, so item C7 is settled for `82 01`. The public simulator answers it too (its default). |
+| `82 03` | `C2 03 00` | **hardware** (bench, no bus, fw 1.99): loopback mode, answered, the adapter kept answering. The public simulator answers it too (its default). |
 | `83 <slot> <id u32 LE> <cs>` | `C3 <slot> 00` | **hardware**: slots 1 to 8 written for `7DF 7E0 7E1 7E2 7E8 7E9 7EA 7EB`, each answered `C3 <slot> 00`; what the slots filter is not observed (no frame arrived) |
 | any command without a handler | `7F <cmd> 12` (unsupported) | model/sim |
 | `90 ...` | `D0 <b3> 00` after the frame is sent | **hardware** (bench, loopback mode, no bus): 2840 frames, each acknowledged with a `D0` reply. Not tested on a bus. |
@@ -190,8 +190,7 @@ Static trace of the port writes (FW 1.70, `CONTROL_COMMANDS_TRACE.md`, section 2
 
 ## Filters and mode requests
 
-- `82 02` requests CAN configuration mode (inferred from the PIC18 CANCON REQOP encoding: `01` normal, `02` configuration,
-  `03` loopback, `04` listen only). Not a filter command.
+- `82 02` requests CAN configuration mode. The firmware's switch maps `01` normal, `02` configuration, `03` loopback, `04` listen-only and `05` configuration to the CAN mode bits (traced). Not a filter command.
 - `83 <slot 1..8> <id u32 LE>` writes one of the CAN module's eight receive-filter registers, in configuration mode. **The slots
   are not eight IDs.** Run in the MPLAB X simulator (FW 1.70, `83 <slot> <distinct ID>`, registers read back at `0xF00` to `0xF2F`),
   the firmware writes the ID in the PIC's SIDH and SIDL format (`SIDH = ID >> 3`, `SIDL = (ID and 7) << 5`) to these registers:
@@ -207,8 +206,7 @@ Static trace of the port writes (FW 1.70, `CONTROL_COMMANDS_TRACE.md`, section 2
   | 7 | `0xF10` | filter RXF4 |
   | 8 | `0xF14` | filter RXF5 |
 
-  The register names are the legacy PIC18F458 map (the firmware uses `0xF20`, `0xF30`, `0xF40` as the three transmit buffer controls and `0xF50`,
-  `0xF60` as the two receive buffer controls, which fits it); the datasheet is not in the repo. A frame passes a buffer when
+  The register names are the PIC18F458 map from memory; the datasheet is not in the repo. The firmware's transmit loader sets bit 3 of `0xF60` (the transmit request), and its receive path tests and clears bit 7 of `0xF60`. Which buffer `0xF60` belongs to is not settled. A frame passes a buffer when
   `(ID xor filter) and mask` is 0 for one of its filters, so a mask of 0 compares nothing and passes every ID. The driver therefore writes `7FF` to
   slots 1 and 2 and the IDs to slots 3 to 8, repeating the first ID in unused filters (a 0 there would pass ID 000 only, harmless but untidy).
   **Hardware check (firmware 1.99):** with the slot values the earlier vehicle runs used, this model predicts exactly the IDs that reached
