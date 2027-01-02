@@ -18,8 +18,9 @@ static const unsigned MAX_PAYLOAD = 32;
 enum ChecksumMode {
     // The sum covers the two length bytes and the payload. The firmware model and simulator do this.
     ChecksumWithLength,
-    // The sum covers the payload only, with `00 00` as the length. The decompiled PC application
-    // does this. Unverified against the adapter (item C9).
+    // The sum covers the payload only, with `00 00` as the length. An earlier reading of the decompiled PC
+    // application; the decode (2027-01-02) shows the application writes the payload length. The cable does
+    // not speak this form (item C9), so the mode has no hardware support.
     ChecksumPayloadOnly
 };
 

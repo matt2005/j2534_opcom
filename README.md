@@ -37,7 +37,7 @@ been run against a cable. [features.md](features.md) says what is verified and w
   `TX_INDICATION`.
 - The 04.04 API, through the 05.00 library.
 
-Not supported. These return an error, never a fake success: K-line, J1850, 29-bit IDs, CH-CAN (pins 12 and 13), programming
+Not supported. These return an error, never a fake success: K-line, J1850, 29-bit IDs, CH-CAN (the fourth bus button, pins not established), programming
 voltage and the adapter's firmware update. The full list is in [features.md](features.md#not-supported).
 
 ## Documentation

@@ -40,7 +40,7 @@ Example, command `74`: `01 00 74 75`. Reply `03 00 B4 75 00 2C`.
 - script (Misek, [Sources](#sources)): the same formula, with the length bytes included.
 - **C9, hardware (bench, OP-COM USB V2, firmware 1.99):** the length-inclusive form is right. The original
   OP-COM software sends `01 00 3E 3F` and the cable answers `03 00 7E 3F 00 C0`, both checksums covering the length bytes
-  (shim capture, [`tools/capture`](https://github.com/matt2005/j2534_opcom/tree/main/tools/capture)). The decompile reading (`00 00` length, payload-only checksum) is not what this cable speaks;
+  (shim capture, [`tools/capture`](https://github.com/matt2005/j2534_opcom/tree/main/tools/capture)). An earlier decompile reading (`00 00` length, payload-only checksum) was wrong: the application's builders write the payload length, and the checksum covers the length bytes (corrected in the research, 2027-01-02). This cable speaks the length-inclusive form;
   `ChecksumMode=payload` stays as a setting but has no hardware support.
 - **One byte per write (hardware, same cable):** the cable rejects a frame whose bytes arrive back to back. A frame sent as one
   write, or any burst, is answered `7F 7F 00` (or `7F 7F 7F` for payload-only framing), whatever the command. The original software
@@ -127,6 +127,7 @@ Bench, one OP-COM USB V2 cable, firmware 1.99, one Windows 10 x64 PC, the WinUSB
 - The WinUSB close did not release the cable's DTR and RTS lines, which the open asserts. `FtdiCable::close()` now clears
   DTR and RTS and purges both buffers, once. After that change, three back-to-back open, version and close runs all
   returned status 0, and the LED was off after them.
+- The decompiled application clears RTS and then DTR before `FT_Close` on its KW9141, firmware-update, VW CAN, comm debug and pin-select shutdown paths. It does not on its KW81, KW82, KWP2000, CAN and module paths. So the release this close fix makes is the one the application makes on some of its paths, and the others may leave the lines asserted. Which of them leave the LED on has not been tested. The D2XX close calls `FT_Close` only, with no line clear or purge, and the LED stayed off on the D2XX driver after each session; whether the FTDI driver releases the lines on that path is not known.
 - The working explanation is that the lines or the close path, not the init, leave the adapter active. It is not
   confirmed: the protocol does not say what drives the LED, and the mode cannot be read back.
 - A disconnect sends `82 02` through `Engine::stopReceiving`, and so does a close while a CAN channel is still connected.
@@ -139,14 +140,14 @@ answered on disconnect.
 
 | Bus | Commands | Evidence |
 | --- | --- | --- |
-| HS-CAN, 500 kbit/s | `20 22`, `20 23`, `8E 01`, `81 02` | logger `BUS_INIT` (from the research's driver), payload length of `81 02` inferred (C3); the third-party script (Misek) uses the same bytes |
+| HS-CAN, 500 kbit/s | `20 22`, `20 23`, `8E 01`, `81 02` | logger `BUS_INIT` (from the research's driver), the payload length of `81 02` is the application builder's (decode, 2027-01-02), and the record's meaning is open (C3); the third-party script (Misek) uses the same bytes |
 | MS-CAN, about 95 kbit/s | `20 22`, `20 24`, `8E 01`, `81 08 02 35 01 01 01` (the 92.5 kbit/s label) or `81 06` (95.6 kbit/s) | **verified for receive. Hardware (vehicle): the setup was accepted and about 63 frames per second of steady-period traffic arrived (C2 supported, not proven)**. The third-party script (Misek) uses the same bytes. |
 | SW/LS-CAN, 33.33 kbit/s | `20 21`, `84 03`, `81 08 04 3C 03 03 03` | logger `BUS_INIT`; the third-party script (Misek) uses the same bytes; **verified for receive. Hardware (vehicle): accepted, about 65 frames per second of steady-period traffic arrived** |
 | 250 kbit/s | `81 08 01 14 01 01 01` | decompile, bus not identified |
 
 HS-CAN, MS-CAN and single-wire CAN need no setting. The pins pick the bus: 6 and 14 for HS-CAN at 500000, 3 and 11 for MS-CAN at 95200, 1 for single-wire CAN at 33333. Each connect runs the bus's setup commands. HS-CAN is followed by the filter sequence (`82 02`, two masks, six filters, `82 01`): the initial filter `7E8` to `7ED` unless `HwFilterIds` lists others or says `all` (see Filters). MS-CAN and single-wire CAN have no filter sequence, so they end with `82 01` themselves. A disconnect sends `82 02` (configuration mode, to stop receiving), and without that last command a bus set up after it would receive nothing.
 The two lower rates are the research's figures. Receive is verified for both (the table above); their bit timing is not (item C2).
-CH-CAN, the fourth bus button (pins 12 and 13), is the one bus still unverified. Its setup is not known, so the driver refuses those pins.
+CH-CAN, the fourth bus button, is the one bus still unverified. Its pins are not established: pin 12 is a K-line select in the application (`20 12`), so the driver refuses the button. Its setup is not known.
 
 ### The pattern in the three setups
 
@@ -173,7 +174,7 @@ Every setup runs in three steps, in this order: **select, mode, record**.
   phase path (AA = 0), the `82` handler reads AB and writes PORTB and PORTD by value. AB 0 sets RB0 and clears RB1, RB4, RB5 and RD7.
   AB 1 is the same with RD7 set. AB 4 sets RB1, RB4 and RB5 and clears RB0 and RD7. Which relay those bits drive is not confirmed. The init sends `AC 01`, which sets AA to 1, so the driver's adapter runs the phase-1 path. The patterns for that path are in the table below.
 - Against that, the decompiled PC application sends `20 <pin>` with pins 03, 07, 08 and 12, which are K-line pins, and nothing
-  in the sources shows it sending 21 to 24. The channel numbers come from the research's original driver, so whether `20 21` to
+  in the sources shows it sending 21 to 24. Its gating: `20 03` is sent only when no CAN radio button is checked and the pin 03 button is; `20 07` and `20 08` follow their own buttons (decompile, checked in the research). The channel numbers come from the research's original driver, so whether `20 21` to
   `20 24` pick a CAN bus is supported by the vehicle runs (all three setups were accepted and each bus then delivered its own traffic), but which relay or transceiver they switch is not established. The same applies to which `81` record sets which rate (C2).
 
 Static trace of the port writes (FW 1.70, `CONTROL_COMMANDS_TRACE.md`, section 2). With the driver's `AC 01` the phase is 1. `82 01` writes these bits from the AB byte, before its mode change to normal:
@@ -276,10 +277,10 @@ it. Item ids are the research's open-item numbers.
 | --- | --- | --- | --- | --- |
 | SW-CAN 83.3 kbit/s and wake-up | 1 | No setup or wake-up bytes in any source. The 33.3 kbit/s setup is in the table above. | Not implemented | C5, C6 |
 | CH-CAN, the fourth bus button in the app | 12/13, from a third-party mod only | Known only from a third-party board mod (OBDII365 post, unverified). No OP-COM source explains the app's button. The mod's pins 12/13 conflict with the vendor pin list, which gives OBD pin 12 as a K-line select (`20 12`). | Not implemented | C4, B2 |
-| ISO 9141-2 (KW9141) | K-line, OBD 7/15 | 5-baud address wake, 200 ms per bit in the app. A valid init reply is `55 k1 k2`, answered with the complement of k2 (app binary, as coded). On the USB path the app sends the address only. | Not implemented | K1, K14, B4, A9, K5 |
+| ISO 9141-2 (KW9141) | K-line, OBD 7/15 | 5-baud address wake. The app's bit period is 200 ms when its KW82 bit-period flag is 1 and 5 ms otherwise; which applies to KW9141 is not checked. A valid init reply starts with sync `55` (consumed, not stored), and the next byte plus one must be `0A`. The byte the app sends back is not settled (decompile, open). On the USB path the app sends the address only. | Not implemented | K1, K14, B4, A9, K5 |
 | KW82 | K-line | 5-baud wake, then a framed record `03 00 44 05 <addr> <cs>` or `02 00 03 <addr> <cs>` on the USB path. Reply check and port callback not traced. | Not implemented | W1, W2, W5, K1 |
 | KW81 | K-line | A pin caption in the app. No commands traced. | Not implemented | none listed |
-| KWP2000 (ISO 14230) fast init | K-line | Frame `81 <tgt> <src> 81 <cs>` gets `7F 81 12` from the firmware (K15). The fast-init waveform routine is not found (A8). The research logger has no KWP mode (K12). | Not implemented | A8, A9, K-HW3 |
+| KWP2000 (ISO 14230) fast init | K-line | Frame `81 <tgt> <src> 81 <cs>` gets `7F 81 12` from the firmware (K15). The fast-init waveform routine is not found (A8). The research logger has no KWP mode (K12). | Not implemented | A8, A9, K15 |
 | J1850 PWM and VPW | none | Not in any OP-COM source. The OpenDIAG hardware notes have a J1850 block, but that is another board. | Not implemented | no source |
 | Bootloader update | n/a | A separate protocol (`C1` probe, 69-byte records, replies `C`, `K`, `N`). | Never sent | out of scope |
 
@@ -289,7 +290,7 @@ it. Item ids are the research's open-item numbers.
   (`02 00 17 <addr> <cs>`, `03 00 44 05 <addr> <cs>`, `02 00 03 <addr> <cs>`). The firmware handlers `0x17` and `0x03`
   bit-bang the 5-baud address themselves. No handler copies the PC's bytes to the line, so no data path to the car has
   been found.
-- **Which pin drives the line (A1, A2, B4):** TRISA is written once in the firmware, with `0x1C`: RA0 is an output and RA4 is an input for the whole run (static disassembly of 1.59 and 1.70, identical on this path; 1.99 assumed, not checked). The community schematic says RA0 is K-RX and RA4 is K-TX, which conflicts with the firmware on RA4 and on RA0's direction. The K-line handlers drive RA0, so RA0 is the likely line driver. None of this has been checked on a board, and the pin numbers depend on the package (B1).
+- **Which pin drives the line (A1, A2, B4):** TRISA is written once in the firmware, with `0x1C`: RA0 is an output and RA4 is an input for the whole run (static disassembly of 1.59 and 1.70, identical on this path; 1.99 assumed, not checked). The community schematic says RA0 is K-RX and RA4 is K-TX, which conflicts with the firmware on RA4 and on RA0's direction. The K-line handlers drive RA0, so RA0 is the likely line driver. RA4 is read only, by a timed-pulse routine that suits receive, so the firmware reads RA4 as receive and RA0 as transmit: the reverse of the schematic labels (decompile of the listing, checked in the research; K14). None of this has been checked on a board, and the pin numbers depend on the package (B1).
 - **COM mode (K13):** the app has a raw-byte mode through the PC port (selectors 1 to 6). The settings path always returns
   selector 7, so that route is not confirmed.
 - **Pin select (`20 03/07/08/12`):** the replies are known. The car-side effect is not (A7, K9).

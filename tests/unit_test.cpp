@@ -42,7 +42,7 @@ static void testFraming() {
     // 74 -> 01 00 74 75 (docs/opcom-protocol.md).
     CHECK(opcom::encodeFrame(bytes("74"), opcom::ChecksumWithLength) == bytes("01 00 74 75"));
     CHECK(opcom::encodeFrame(bytes("AB"), opcom::ChecksumWithLength) == bytes("01 00 AB AC"));
-    // The PC application's form: 00 00 length, payload-only sum.
+    // An earlier reading of the PC application (00 00 length, payload-only sum). The cable does not speak it (C9).
     CHECK(opcom::encodeFrame(bytes("74"), opcom::ChecksumPayloadOnly) == bytes("00 00 74 74"));
 
     opcom::FrameParser parser;

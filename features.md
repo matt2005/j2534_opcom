@@ -25,7 +25,7 @@ been run against an OP-COM cable on Linux. The Linux code is inferred from the W
 | HS-CAN | 6 and 14 | 500 kbit/s, 11-bit IDs | Verified on a vehicle (reads only) and on the bench | Bench loopback only |
 | MS-CAN | 3 and 11 | 95200 baud | Verified on a vehicle (reads only) | Not tested |
 | Single-wire CAN | 1 | 33333 baud | Verified on a vehicle (reads only) | Not tested |
-| CH-CAN | 12 and 13 | Unknown setup | Refused | Refused |
+| CH-CAN | Not established (pin 12 is a K-line select in the app) | Unknown setup | Refused | Refused |
 
 - The pins and the rate choose the bus. A mismatch is refused before any command reaches the adapter.
 - Bit timing for MS-CAN and single-wire CAN is not proven (item C2). It has not been measured on a scope.
@@ -170,7 +170,7 @@ Each of these returns an error, never a fake success.
 - J1850 PWM and VPW.
 - 29-bit IDs and 29-bit transmit.
 - Single-wire CAN at 83.33 kbit/s, and its wake-up mode.
-- CH-CAN (pins 12 and 13). The setup is not known, so the driver refuses those pins.
+- CH-CAN, the fourth bus button. Its pins are not established: pin 12 is a K-line select in the application (`20 12`). The setup is not known, so the driver refuses it.
 - Repeat messages (`START_REPEAT_MESSAGE`, `QUERY_REPEAT_MESSAGE`, `STOP_REPEAT_MESSAGE`).
 - Programming voltage, voltage readings and the adapter's firmware update (bootloader) protocol.
 - A full GUI configuration tool. The x64 package's small tool sets only the transport, COM port and cable serial; everything else is the text file.

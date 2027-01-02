@@ -46,8 +46,8 @@ frames. A real J2534 application can then open the driver as usual: `PassThruOpe
 | `--host` | `127.0.0.1` | Address to listen on. |
 | `--port` | `23200` | TCP port. |
 | `--version` | `1.70` | Firmware version reported by the `AA` command. |
-| `--checksum` | `length` | Framing the adapter accepts: `length` (the model and simulator form) or `payload` (the PC application's form). |
-| `--rx-id` | `be` | Byte order of the four ID bytes in received frames: `be` or `le`. Unverified on hardware. |
+| `--checksum` | `length` | Framing the adapter accepts: `length` (the checksum covers the length bytes, as the bench cable does, C9) or `payload` (an earlier decompile reading, which the cable does not speak). |
+| `--rx-id` | `be` | Byte order of the four ID bytes in received frames: `be` or `le`. `be` is what the bench cable sends (C1, settled). |
 | `--silent-mode-requests` | off | Do not reply to `82 01` and `82 03`. The cable replies `C2 01 00` and `C2 03 00` (bench); the 1.70 firmware simulator never did, so this reproduces that. |
 | `--silent` | off | Send nothing, as a dead adapter would. Tests the driver's open-time check. |
 | `--drop-acks` | off | Accept transmitted frames but never confirm them. Tests `TX_FAILED` handling. |
@@ -56,8 +56,8 @@ frames. A real J2534 application can then open the driver as usual: `PassThruOpe
 | `--no-broadcast` | off | The control units send no status frames on HS-CAN. |
 | `--bus-traffic` | off | Steady sample traffic on MS-CAN (63 frames a second over 30 IDs, `200` to `21D`) and single-wire CAN (65 a second over 31 IDs, `300` to `31E`) while the adapter is set to that bus. The rates are the vehicle's; the IDs and data are sample values. Frames are sent only in normal mode, and a pause in another mode is skipped, not sent later. |
 
-The options that the research leaves open (`--checksum`, `--rx-id`, `--silent-mode-requests`) are settings here, so a run
-states which assumption it makes. Match the driver's `ChecksumMode` and `RxIdByteOrder` to the simulator's options.
+The options that were open in the research (`--checksum`, `--rx-id`, `--silent-mode-requests`) are settings here, so a run
+states which assumption it makes. On the bench cable, `length` (C9) and `be` (C1) are settled, and `--silent-mode-requests` is off because the cable answers `82 01` and `82 03`. Match the driver's `ChecksumMode` and `RxIdByteOrder` to the simulator's options.
 
 ## What the simulator does
 

@@ -198,10 +198,10 @@ pin or the car connector needs explicit authorisation. The item ids are the ones
 [opcom-protocol.md](opcom-protocol.md).
 | Step | Needs | What | Settles |
 | --- | --- | --- | --- |
-| 5a. Desk | nothing | Decode CONFIG1H. Trace the `0x17`, `0x03` and `0x44` handlers and their TRISA state. Trace the KW82 and KW9141 port callbacks. Find the fast-init waveform routine. Run the three-byte init frames in the simulator. | A6, A8, A9, A10, K4 to K8, W1, W2 |
+| 5a. Desk | nothing | Decode CONFIG1H (not yet done). The TRISA state of the `0x17`, `0x03` and `0x44` handlers is traced: RA0 is an output and RA4 an input for the whole run (static listing, 1.59 and 1.70). Finish the KW82 and KW9141 port callbacks (the KW9141 accept rule is decoded in part; the byte sent back is open). Find the fast-init waveform routine. Run the three-byte init frames in the simulator. | A6, A8, A9, A10, K4 to K8, W1, W2 |
 | 5b. Board, unpowered | no power, no cable, multimeter | Read the PIC marking and package. Check continuity from the PIC pins 19 (RA0) and 23 (RA4) to the L9637D and the connector, and the relay drivers on PORTD. | B1 to B5 |
 | 5c. Adapter on USB, no vehicle, no module | authorisation (drives a pin); scope on the pin | Send one `02 00 17`, one `03 00 44 05` and one `81` fast-init frame, with a known address (for example `0x33`). Scope the candidate pin and time the bit period. | K1, K14, A6, A8, K15 |
-| 5d. Bench ECU or emulator, not a car | authorisation; module isolated from any vehicle | Run each init and record the reply bytes, including the key-byte answer. Then one read-only request, if the module accepts a session. | K5, A9, K-HW2, K-HW3 |
+| 5d. Bench ECU or emulator, not a car | authorisation; module isolated from any vehicle | Run each init and record the reply bytes, including the key-byte answer. Then one read-only request, if the module accepts a session. | K5, A9, K14, K15 |
 | 5e. Vendor app, COM mode | authorisation; a serial capture; the app only, not the adapter firmware | Set the app's COM selector in its settings file, run an init, and capture the bytes on the PC port. | K13, K3, W3 |
 
 Gate: a K-line design is written only if 5c shows the waveform on a pin and 5d or 5e shows a way to send bytes after the
